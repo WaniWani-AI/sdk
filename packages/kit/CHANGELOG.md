@@ -1,5 +1,11 @@
 # @waniwani/kit
 
+## 1.1.0
+
+### Minor Changes
+
+- [#220](https://github.com/WaniWani-AI/sdk/pull/220) [`62c2d67`](https://github.com/WaniWani-AI/sdk/commit/62c2d6768ffc0c683e58cfa26b473136cbb4bf64) Thanks [@reztin](https://github.com/reztin)! - `defineApp({ favicon })` takes the app's icon as SVG markup and serves it at `/favicon.svg`, with `/favicon.ico` redirecting to it. An MCP directory reads the icon from the server's origin, and a submission audit flags an origin without one.
+
 ## 1.0.0
 
 ### Major Changes
