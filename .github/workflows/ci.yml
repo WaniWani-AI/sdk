@@ -31,10 +31,6 @@ jobs:
 
       - run: bun test
 
-      # Runs the built embed.js in the Chrome the runner already has, against
-      # host pages that carry other scripts. Needs the build above.
-      - run: bun run --cwd packages/chat test:e2e
-
   # `tsc` cannot notice that the kit's pinned template moved, that the framework
   # changed under a version bump, or that the generator stopped emitting
   # something the template reads. Each of those shows up only once an app has

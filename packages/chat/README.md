@@ -52,15 +52,6 @@ The React components (`WaniwaniChat`, `ChatEmbed`) read no `<script>` tag. Pass 
 
 The "powered by" logo loads from the origin of the chat API (`app.waniwani.ai` or `eu.app.waniwani.ai`). A page with a Content Security Policy lists that host in `img-src` as well as in `connect-src`. An API URL outside the platform's `/api/mcp/` path loads the logo from `app.waniwani.ai`.
 
-### Browser tests
-
-`e2e/` runs the built `embed.js` in Chrome against host pages that carry other scripts. It drives the Chrome installed on the machine, so it downloads no browser:
-
-```bash
-bun run --cwd packages/chat build
-bun run --cwd packages/chat test:e2e
-```
-
 ## Architecture
 
 ```
@@ -80,7 +71,6 @@ packages/chat/
 │   └── layouts/
 │       ├── waniwani-chat.tsx # Hosted-tier chat (recommended)
 │       └── chat-embed.tsx    # Borderless bring-your-own-backend primitive
-├── e2e/                      # Browser tests: the built embed.js in Chrome (bun run test:e2e)
 ├── scripts/                  # Post-build: inline the CSS into embed.js, check the browser bundle
 └── .storybook/               # Dev-only playground (bun run storybook)
 ```
