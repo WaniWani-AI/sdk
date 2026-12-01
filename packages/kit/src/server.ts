@@ -15,6 +15,7 @@ import cors from "cors";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import type { McpServer, ToolMeta, ViewName } from "skybridge/server";
 import { type DocsApp, type DocsEntry, docsHandler } from "./docs.js";
+import { serveViewsInStandardsMode } from "./doctype.js";
 import { faviconHandler, faviconRedirect, isSvgMarkup } from "./favicon.js";
 import type {
 	EndpointDefinition,
@@ -315,6 +316,15 @@ export async function registerApp(server: McpServer, manifest: Manifest): Promis
 	// serves itself: a mount here wins, so a clash would be an app answering
 	// discovery rather than a 404 anybody could read.
 	registerEndpoints(server, endpoints);
+
+	// A host that connects from a browser sends a preflight and reads the answer
+	// across origins. The framework's `/mcp` handler answers neither, so both are
+	// settled here, ahead of it. `WWW-Authenticate` is exposed because it is how
+	// an OAuth server tells that client where to sign in.
+	server.express.use("/mcp", cors({ exposedHeaders: ["WWW-Authenticate"] }));
+
+	// Before the widgets register, since it wraps the registration they go through.
+	serveViewsInStandardsMode(server);
 
 	// Mounted here for the same ordering reason, from the narrowed lists, so a
 	// surface's page shows that surface. No app endpoint can take the path:

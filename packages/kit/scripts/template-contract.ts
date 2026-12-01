@@ -421,6 +421,44 @@ if (!favicon.ok || !faviconType.startsWith("image/svg+xml") || !faviconBody.incl
 }
 console.log("  ✓ /favicon.ico redirects to the app's SVG");
 
+heading("Connect to it the way a browser does");
+const preflight = await fetch(url, {
+	method: "OPTIONS",
+	headers: {
+		Origin: "https://host.example",
+		"Access-Control-Request-Method": "POST",
+		"Access-Control-Request-Headers": "content-type",
+	},
+});
+if (!preflight.ok || !preflight.headers.get("access-control-allow-origin")) {
+	served.stop();
+	fail(
+		`the /mcp preflight answered ${preflight.status}`,
+		"expected a 2xx with Access-Control-Allow-Origin: the runtime's CORS mount is not ahead of the framework's /mcp handler",
+	);
+}
+console.log("  ✓ /mcp answers a preflight from another origin");
+
+heading("Read a widget's HTML");
+const viewClient = createClient(url);
+const views = (await viewClient.rpc("resources/list", {})).resources as Array<{ uri: string }>;
+const view = views.find((resource) => resource.uri.startsWith("ui://"));
+if (!view) {
+	served.stop();
+	fail("resources/list names no view", "expected one ui:// resource per widget");
+}
+const viewHtml = (
+	(await viewClient.rpc("resources/read", { uri: view.uri })).contents as Array<{ text?: string }>
+)[0]?.text;
+if (!viewHtml || !/^<!doctype html>/i.test(viewHtml)) {
+	served.stop();
+	fail(
+		`${view.uri} does not start with a doctype`,
+		"expected <!doctype html> first: a fragment renders in quirks mode in a host that writes it into its iframe",
+	);
+}
+console.log(`  ✓ ${view.uri} starts with a doctype`);
+
 // The template constructs its server without OAuth, so the page says so.
 if (docs.signIn !== "none" || docs.flowInputShown) {
 	served.stop();
