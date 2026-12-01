@@ -1,6 +1,6 @@
 {
   "name": "@waniwani/kit",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Build an MCP app as a folder: tools, widgets and flows, with one CLI and one shared server runtime.",
   "type": "module",
   "bin": {

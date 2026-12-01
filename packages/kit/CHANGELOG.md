@@ -1,5 +1,11 @@
 # @waniwani/kit
 
+## 1.1.1
+
+### Patch Changes
+
+- [#225](https://github.com/WaniWani-AI/sdk/pull/225) [`4191079`](https://github.com/WaniWani-AI/sdk/commit/41910790afc1d96631f09e15016e6d47c5f95be8) Thanks [@reztin](https://github.com/reztin)! - `/mcp` answers CORS preflights and returns `Access-Control-Allow-Origin`, so a host that connects from a browser can reach the server. Widget HTML starts with `<!doctype html>`, so every host renders it in standards mode.
+
 ## 1.1.0
 
 ### Minor Changes
