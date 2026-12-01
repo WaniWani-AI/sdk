@@ -1,3 +1,6 @@
+/** The chat API when the host sets none. */
+export const DEFAULT_API_URL = "https://app.waniwani.ai/api/mcp/chat";
+
 /** Preserves the base's query string, so `.../chat?test=1` yields `.../chat/config?test=1` and not `.../chat?test=1/config`, which routes to the chat endpoint. `api` may be absolute or root-relative. */
 export function buildApiUrl(
 	api: string,

@@ -1,8 +1,5 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 
-// biome-ignore lint/suspicious/noExplicitAny: test setup
-const g = globalThis as any;
-
 async function parseWithAttrs(
 	attrs: Record<string, string>,
 ): Promise<Record<string, unknown>> {
@@ -14,17 +11,7 @@ async function parseWithAttrs(
 			return name in attrs ? attrs[name] : null;
 		},
 	};
-	const prevDocument = g.document;
-	const prevHtmlScriptElement = g.HTMLScriptElement;
-	g.HTMLScriptElement = class {};
-	Object.setPrototypeOf(fakeScript, g.HTMLScriptElement.prototype);
-	g.document = { currentScript: fakeScript, querySelectorAll: () => [] };
-	try {
-		return parseConfigFromScript();
-	} finally {
-		g.document = prevDocument;
-		g.HTMLScriptElement = prevHtmlScriptElement;
-	}
+	return parseConfigFromScript(fakeScript);
 }
 
 const warn = spyOn(console, "warn").mockImplementation(() => {});

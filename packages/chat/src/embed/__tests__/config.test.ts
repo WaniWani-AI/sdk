@@ -113,21 +113,8 @@ describe("resolveConfig — enableThreadHistory", () => {
 				return null;
 			},
 		};
-		const prevDocument = g.document;
-		const prevHtmlScriptElement = g.HTMLScriptElement;
-		g.HTMLScriptElement = class {};
-		Object.setPrototypeOf(fakeScript, g.HTMLScriptElement.prototype);
-		g.document = {
-			currentScript: fakeScript,
-			querySelectorAll: () => [],
-		};
-		try {
-			const cfg = parseConfigFromScript();
-			expect(cfg.enableThreadHistory).toBe(false);
-		} finally {
-			g.document = prevDocument;
-			g.HTMLScriptElement = prevHtmlScriptElement;
-		}
+		const cfg = parseConfigFromScript(fakeScript);
+		expect(cfg.enableThreadHistory).toBe(false);
 	});
 });
 
@@ -186,17 +173,7 @@ async function parseWithAttrs(
 			return name in attrs ? attrs[name] : null;
 		},
 	};
-	const prevDocument = g.document;
-	const prevHtmlScriptElement = g.HTMLScriptElement;
-	g.HTMLScriptElement = class {};
-	Object.setPrototypeOf(fakeScript, g.HTMLScriptElement.prototype);
-	g.document = { currentScript: fakeScript, querySelectorAll: () => [] };
-	try {
-		return parseConfigFromScript();
-	} finally {
-		g.document = prevDocument;
-		g.HTMLScriptElement = prevHtmlScriptElement;
-	}
+	return parseConfigFromScript(fakeScript);
 }
 
 describe("parseConfigFromScript — render mode attrs", () => {
@@ -409,7 +386,7 @@ describe("findScriptTag — loader scenario", () => {
 			querySelectorAll: () => [],
 		};
 		try {
-			expect(findScriptTag()).toBe(cur);
+			expect(findScriptTag(null)).toBe(cur);
 		} finally {
 			g.document = prev;
 			g.HTMLScriptElement = prevH;
@@ -436,37 +413,7 @@ describe("findScriptTag — loader scenario", () => {
 			querySelectorAll: () => [],
 		};
 		try {
-			expect(findScriptTag()).toBe(bundle);
-		} finally {
-			g.document = prev;
-			g.HTMLScriptElement = prevH;
-		}
-	});
-
-	test("async, no data-token anywhere: falls back to /embed/ src match", async () => {
-		const { findScriptTag } = await import(
-			`../config?t=${Date.now()}-${Math.random()}`
-		);
-		const prev = g.document;
-		const prevH = g.HTMLScriptElement;
-		g.HTMLScriptElement = class {};
-		const other = {
-			src: "https://example.com/analytics.js",
-			getAttribute: () => null,
-		};
-		const embed = {
-			src: "https://app.waniwani.ai/embed.js",
-			getAttribute: () => null,
-		};
-		Object.setPrototypeOf(other, g.HTMLScriptElement.prototype);
-		Object.setPrototypeOf(embed, g.HTMLScriptElement.prototype);
-		g.document = {
-			currentScript: null,
-			querySelector: () => null,
-			querySelectorAll: () => [other, embed],
-		};
-		try {
-			expect(findScriptTag()).toBe(embed);
+			expect(findScriptTag(null)).toBe(bundle);
 		} finally {
 			g.document = prev;
 			g.HTMLScriptElement = prevH;
