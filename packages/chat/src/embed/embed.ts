@@ -38,6 +38,14 @@ import { loadCachedConfig } from "./remote-config";
 import { isVisibleForPath } from "./visibility";
 import { startWebMcp, type WebMcpHandle } from "./webmcp-bootstrap";
 
+// Read while the bundle evaluates: later, `currentScript` is null or a host tag. Kept out of
+// `config.ts`, which the React bundle imports too.
+const OWN_SCRIPT =
+	typeof document !== "undefined" &&
+	document.currentScript instanceof HTMLScriptElement
+		? document.currentScript
+		: null;
+
 // ---------------------------------------------------------------------------
 // Global type augmentation
 // ---------------------------------------------------------------------------
@@ -776,12 +784,9 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 		return currentInstance;
 	}
 
-	// Parse `data-*` and capture the script element once synchronously —
-	// `document.currentScript` is only valid during script execution, so we
-	// must grab both here and thread them through (the element is needed to
-	// auto-create an inline container in front of it).
-	const scriptEl = findScriptTag();
-	const scriptConfig = parseConfigFromScript();
+	// One lookup: the same element also places an auto-created inline container.
+	const scriptEl = findScriptTag(OWN_SCRIPT);
+	const scriptConfig = parseConfigFromScript(scriptEl);
 	const config = resolveConfig(options, undefined, scriptConfig);
 
 	// Seed a host-supplied visitor id before mount so the very first chat
@@ -937,7 +942,7 @@ window.WaniWani.chat = {
 // ---------------------------------------------------------------------------
 
 function autoInit(): void {
-	const scriptConfig = parseConfigFromScript();
+	const scriptConfig = parseConfigFromScript(findScriptTag(OWN_SCRIPT));
 	if (!scriptConfig.token) {
 		return;
 	}

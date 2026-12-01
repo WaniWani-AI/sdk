@@ -897,7 +897,7 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 										"ww:pt-2 ww:pb-1 ww:flex ww:flex-nowrap ww:justify-center ww:items-center ww:gap-1.5",
 									)}
 								>
-									{!hidePoweredBy && <PoweredBy />}
+									{!hidePoweredBy && <PoweredBy api={api} />}
 									<AiDisclaimer text={disclaimer} standalone={hidePoweredBy} />
 								</div>
 							</div>

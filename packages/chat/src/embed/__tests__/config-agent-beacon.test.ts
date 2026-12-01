@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { parseConfigFromScript, resolveConfig } from "../config";
+import { findScriptTag, parseConfigFromScript, resolveConfig } from "../config";
 
 const GLOBAL_KEYS = ["document", "HTMLScriptElement"] as const;
 const originals = new Map(
@@ -41,7 +41,7 @@ afterAll(() => {
 
 describe("data-agent-beacon on the script tag", () => {
 	test("absent leaves the beacon off", () => {
-		const parsed = parseConfigFromScript();
+		const parsed = parseConfigFromScript(findScriptTag(null));
 
 		expect(parsed.token).toBe("wwp_public");
 		expect(parsed.agentBeacon).not.toBe(true);
@@ -51,7 +51,7 @@ describe("data-agent-beacon on the script tag", () => {
 		test(`"${value}" turns the beacon on`, () => {
 			installScript({ "data-agent-beacon": value });
 
-			expect(parseConfigFromScript().agentBeacon).toBe(true);
+			expect(parseConfigFromScript(findScriptTag(null)).agentBeacon).toBe(true);
 		});
 	}
 
@@ -59,7 +59,9 @@ describe("data-agent-beacon on the script tag", () => {
 		test(`"${value}" leaves the beacon off`, () => {
 			installScript({ "data-agent-beacon": value });
 
-			expect(parseConfigFromScript().agentBeacon).not.toBe(true);
+			expect(parseConfigFromScript(findScriptTag(null)).agentBeacon).not.toBe(
+				true,
+			);
 		});
 	}
 });
@@ -78,14 +80,24 @@ describe("agentBeacon passed to init", () => {
 	test("the script tag's opt-in turns it on for an init with no option", () => {
 		installScript({ "data-agent-beacon": "on" });
 
-		expect(resolveConfig({ token: "wwp_public" }).agentBeacon).toBe(true);
+		expect(
+			resolveConfig(
+				{ token: "wwp_public" },
+				undefined,
+				parseConfigFromScript(findScriptTag(null)),
+			).agentBeacon,
+		).toBe(true);
 	});
 
 	test("an init that says false wins over the script tag's opt-in", () => {
 		installScript({ "data-agent-beacon": "on" });
 
 		expect(
-			resolveConfig({ token: "wwp_public", agentBeacon: false }).agentBeacon,
+			resolveConfig(
+				{ token: "wwp_public", agentBeacon: false },
+				undefined,
+				parseConfigFromScript(findScriptTag(null)),
+			).agentBeacon,
 		).toBe(false);
 	});
 });

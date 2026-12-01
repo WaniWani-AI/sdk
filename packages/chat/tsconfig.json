@@ -8,6 +8,6 @@
 			"@waniwani/core/*": ["../core/src/*"]
 		}
 	},
-	"include": ["src/**/*", "../../bun-test.d.ts"],
+	"include": ["src/**/*", "e2e/**/*", "../../bun-test.d.ts"],
 	"exclude": ["node_modules", "dist"]
 }

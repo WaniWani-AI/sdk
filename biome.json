@@ -4,6 +4,7 @@
 		"includes": [
 			"packages/*/src/**",
 			"packages/*/scripts/**",
+			"packages/chat/e2e/**",
 			"packages/sdk/evals/**",
 			"packages/kit/cli/**",
 			"packages/kit/templates/**",

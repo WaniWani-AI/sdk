@@ -42,6 +42,25 @@ import { ChatEmbed } from "@waniwani/chat";
 
 Any other website loads the embed with the snippet from the dashboard. It points at `app.waniwani.ai/embed.js`, a loader that serves the newest `@waniwani/chat/dist/embed.js`.
 
+### Which script tag the embed reads
+
+`embed.js` keeps a reference to its own `<script>` element while the bundle evaluates, and every `init()` reads the `data-*` attributes from that element. A page can add the tag with JavaScript and call `WaniWani.chat.init()` from its `onload` handler. The loader copies its attributes onto the bundle's tag, so the attributes on the dashboard snippet are the ones the chat reads. Other scripts on the page have no effect, a third-party script whose src contains `embed` included.
+
+This needs a classic `<script>` tag. A tag with `type="module"` or one inside a shadow root gives the bundle no reference to itself, and the chat then reads a script that carries `data-token`, or no tag at all.
+
+The React components (`WaniwaniChat`, `ChatEmbed`) read no `<script>` tag. Pass their options as props.
+
+The "powered by" logo loads from the origin of the chat API (`app.waniwani.ai` or `eu.app.waniwani.ai`). A page with a Content Security Policy lists that host in `img-src` as well as in `connect-src`. An API URL outside the platform's `/api/mcp/` path loads the logo from `app.waniwani.ai`.
+
+### Browser tests
+
+`e2e/` runs the built `embed.js` in Chrome against host pages that carry other scripts. It drives the Chrome installed on the machine, so it downloads no browser:
+
+```bash
+bun run --cwd packages/chat build
+bun run --cwd packages/chat test:e2e
+```
+
 ## Architecture
 
 ```
@@ -61,6 +80,7 @@ packages/chat/
 │   └── layouts/
 │       ├── waniwani-chat.tsx # Hosted-tier chat (recommended)
 │       └── chat-embed.tsx    # Borderless bring-your-own-backend primitive
+├── e2e/                      # Browser tests: the built embed.js in Chrome (bun run test:e2e)
 ├── scripts/                  # Post-build: inline the CSS into embed.js, check the browser bundle
 └── .storybook/               # Dev-only playground (bun run storybook)
 ```

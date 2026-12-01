@@ -4,6 +4,7 @@
 
 import type { ChatTheme, DocumentUploadConfig } from "../@types";
 import type { Locale, LocaleMessageOverrides, MessageOverrides } from "../i18n";
+import { DEFAULT_API_URL } from "../lib/api-url";
 import type { VisitorIdInput } from "../lib/visitor-context";
 import type { VisibilityRules } from "./visibility";
 import type { WidgetEvent } from "./widget-events";
@@ -598,8 +599,6 @@ export const DEFAULT_EMBED_HEIGHT = "500px";
 // Defaults
 // ---------------------------------------------------------------------------
 
-const DEFAULT_API_URL = "https://app.waniwani.ai/api/mcp/chat";
-
 const DEFAULTS = {
 	api: DEFAULT_API_URL,
 };
@@ -608,34 +607,24 @@ const DEFAULTS = {
 // Script tag detection
 // ---------------------------------------------------------------------------
 
-export function findScriptTag(): HTMLScriptElement | null {
+/** The bundle's own tag (`own`, captured while it evaluated), else the live `currentScript`, else a
+ * script that carries `data-token`. A script is never picked for its `src`. */
+export function findScriptTag(
+	own: HTMLScriptElement | null,
+): HTMLScriptElement | null {
+	if (own) {
+		return own;
+	}
 	if (typeof document === "undefined") {
 		return null;
 	}
-
-	// Preferred: works in synchronous execution during script load
 	if (document.currentScript instanceof HTMLScriptElement) {
 		return document.currentScript;
 	}
-
-	// Fallback for async / late-injected execution, where `currentScript` is
-	// null. Prefer a script that actually carries config (`data-token`): when a
-	// loader (app.waniwani.ai/embed.js) injects this bundle, both scripts match
-	// `/embed/`, but the loader strips its own `data-token`, so this pins the
-	// real config carrier regardless of DOM order.
 	const withToken = document.querySelector("script[src][data-token]");
 	if (withToken instanceof HTMLScriptElement) {
 		return withToken;
 	}
-
-	// Last resort: first script whose src looks like the embed bundle.
-	const scripts = document.querySelectorAll("script[src]");
-	for (const script of scripts) {
-		if (script instanceof HTMLScriptElement && /embed/i.test(script.src)) {
-			return script;
-		}
-	}
-
 	return null;
 }
 
@@ -643,8 +632,9 @@ export function findScriptTag(): HTMLScriptElement | null {
 // Parse data-* attributes from the script element
 // ---------------------------------------------------------------------------
 
-export function parseConfigFromScript(): Partial<EmbedConfig> {
-	const el = findScriptTag();
+export function parseConfigFromScript(
+	el: HTMLScriptElement | null,
+): Partial<EmbedConfig> {
 	if (!el) {
 		return {};
 	}
@@ -1067,12 +1057,9 @@ export function resolveConfig(
 	remote?: Partial<EmbedConfig>,
 	scriptConfig?: Partial<EmbedConfig>,
 ): EmbedConfig {
-	// Caller may pass a pre-parsed script config so async re-resolution
-	// (post-fetch) doesn't re-invoke `parseConfigFromScript` — by the time a
-	// promise settles, `document.currentScript` is null and the fallback
-	// heuristic can miss renamed/CDN-hosted bundles, silently dropping
-	// `data-*` overrides.
-	const fromScript = scriptConfig ?? parseConfigFromScript();
+	// Only the script embed passes `scriptConfig`. Nothing here reads the DOM, so the React
+	// components never pick up `data-*` from a script on the host page.
+	const fromScript = scriptConfig ?? {};
 
 	const appearance = mergeAppearance(remote, fromScript, programmatic);
 	const composer: ComposerAppearance = {
