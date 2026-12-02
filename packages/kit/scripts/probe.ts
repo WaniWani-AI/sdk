@@ -23,7 +23,7 @@ console.log(`overview ${instructions ? `${instructions.split("\n")[0]} …` : "(
 const { tools } = await rpc("tools/list", {});
 console.log(`\ntools    ${tools.length}`);
 for (const tool of tools) {
-	const view = tool._meta?.["openai/outputTemplate"] ?? tool._meta?.["ui/resourceUri"];
+	const view = tool._meta?.ui?.resourceUri;
 	console.log(`  ${tool.name.padEnd(20)} ${view ? `→ ${view}` : ""}`);
 }
 
@@ -53,7 +53,7 @@ const widget = await rpc("tools/call", {
 		})),
 	},
 });
-console.log(`  outputTemplate ${widget._meta?.["openai/outputTemplate"] ?? "(none)"}`);
+console.log(`  resourceUri    ${widget._meta?.ui?.resourceUri ?? "(none)"}`);
 console.log(`  structured     ${Object.keys(widget.structuredContent ?? {}).join(", ")}`);
 console.log(`  text           ${widget.content[0].text.split("\n")[0]}`);
 

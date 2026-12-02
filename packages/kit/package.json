@@ -3,6 +3,7 @@
   "version": "1.1.1",
   "description": "Build an MCP app as a folder: tools, widgets and flows, with one CLI and one shared server runtime.",
   "type": "module",
+  "sideEffects": false,
   "bin": {
     "waniwani": "dist/cli/index.js"
   },
@@ -20,6 +21,10 @@
     "./web": {
       "types": "./dist/web.d.ts",
       "default": "./dist/web.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
     }
   },
   "files": [
@@ -37,27 +42,27 @@
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput & tsc -p tsconfig.cli.json --watch --preserveWatchOutput"
   },
   "dependencies": {
+    "@babel/core": "^7.29.7",
     "@clack/prompts": "^1.7.0",
-    "@waniwani/cli": "^0.2.0",
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/babel__core": "^7.20.5",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^24.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
+    "@waniwani/cli": "^0.2.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.1",
+    "esbuild": "^0.28.1",
     "express": "^5.2.1",
-    "skybridge": "1.4.1",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.20.6",
     "typescript": "^6.0.2",
     "vite": "^8.1.5"
-  },
-  "devDependencies": {
-    "@skybridge/devtools": "1.4.1"
   },
   "peerDependencies": {
     "@waniwani/sdk": ">=0.25.0",
@@ -80,8 +85,7 @@
     "cli",
     "widgets",
     "tools",
-    "flows",
-    "skybridge"
+    "flows"
   ],
   "author": "Waniwani",
   "license": "MIT",

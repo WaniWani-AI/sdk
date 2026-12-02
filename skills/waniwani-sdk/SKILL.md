@@ -154,6 +154,12 @@ Every version hop also ships a self-contained migration skill you can invoke dir
 npx skills add Waniwani-AI/sdk -s migrate-waniwani-sdk-0.25-to-1.0
 ```
 
+An app built with `@waniwani/kit` moving from 1.x to 2.x uses its own skill:
+
+```bash
+npx skills add Waniwani-AI/sdk -s migrate-waniwani-kit-1-to-2
+```
+
 ## Guided playbooks
 
 | User wants to... | Playbook |

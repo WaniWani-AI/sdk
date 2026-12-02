@@ -1,24 +1,11 @@
 #!/usr/bin/env bun
 /**
- * The contract between the generator and the distribution template.
+ * The kit's end-to-end contract: build a real app, serve it, call every tool,
+ * then eject it and build again with no Waniwani tooling in the tree. What it
+ * asserts is what a customer would otherwise discover.
  *
- * The template is consumed as-is at a pinned commit, so a change to its layout
- * can break every app built from it. This builds a real app against a template,
- * serves it, calls every tool, then ejects and builds again with no Waniwani
- * tooling in the tree. What it asserts is what a customer would otherwise
- * discover:
- *
- *   bun run contract                                    # the pinned template
- *   bun run contract --template ../t                    # a local checkout
- *   bun run contract --template github:WaniWani-AI/mcp-distribution-template#main
- *
- * It is one script rather than two workflows because both directions of drift
- * ask the same question. `.github/workflows/ci.yml` runs it against the commit
- * the kit pins, which is what makes a bump reviewable; the copy of
- * `packages/kit/ci/template-contract.yml` that lives in the template repo runs it against a
- * pull request into that repo's `main`, which catches a layout change where it
- * happens, ahead of any release. A single script means the two cannot check
- * different things and both report green.
+ *   bun run contract
+ *   bun run contract --app packages/kit/examples/oney --skip-eject
  *
  * `--skip-eject` drops the last step, which is the slow one (a real `npm
  * install` into a fresh directory). For local iteration, not for CI.
@@ -45,9 +32,9 @@ const SDK_DIR = join(REPO_ROOT, "packages/sdk");
 const CLI = join(KIT_DIR, "dist/cli/index.js");
 
 /**
- * Utilities that prove the template's Tailwind setup reached the app's source.
+ * Utilities that prove the project's Tailwind setup reached the app's source.
  *
- * A template that keeps `src/index.css` but drops the Tailwind plugin from
+ * A project that keeps `src/index.css` but drops the Tailwind plugin from
  * `vite.config.ts` builds green and serves every widget unstyled: nothing
  * errors, the utility classes resolve to nothing. The generator cannot see that
  * from the filesystem, so the assertion is on the emitted CSS. `text-ink` is a
@@ -84,28 +71,12 @@ const argv = process.argv.slice(2);
 const flags: Record<string, string | boolean | undefined> = {};
 for (let i = 0; i < argv.length; i++) {
 	const [name, inline] = (argv[i] as string).slice(2).split("=") as [string, string | undefined];
-	const takesValue = ["template", "app", "port"].includes(name);
+	const takesValue = ["app", "port"].includes(name);
 	flags[name] = takesValue ? (inline ?? argv[++i]) : true;
 }
 
 const app = resolve(REPO_ROOT, (flags.app as string | undefined) ?? "packages/kit/examples/oney");
 const port = Number(flags.port ?? 4000);
-
-/**
- * A local template path is resolved here rather than passed through.
- *
- * The steps below run with a cwd of their own, and the template repo's workflow
- * checks the two repos out side by side and names the template relatively. A
- * relative path would resolve against whichever cwd the step happened to use.
- */
-const requested = flags.template as string | undefined;
-const template = requested?.startsWith("github:")
-	? requested
-	: requested
-		? resolve(requested)
-		: undefined;
-
-const templateArgs = template ? ["--template", template] : [];
 
 // -------------------------------------------------------------------- harness
 
@@ -173,7 +144,7 @@ function installEjected(cwd: string): void {
 
 	fail(
 		"the ejected tree installs only with --legacy-peer-deps",
-		"a peer range in one of the published packages is behind what the framework now depends on, so " +
+		"a peer range in one of the published packages is behind what the project now depends on, so " +
 			"ejecting resolves under bun and is refused by npm. The fix is a release of the package holding " +
 			"the stale range, not a change here. The npm log above names both sides of the conflict.",
 	);
@@ -211,22 +182,13 @@ async function waitForServer(url: string, attempts = 60): Promise<boolean> {
 
 // ---------------------------------------------------------------------- steps
 
-/**
- * The framework imports `globSync` from `node:fs`, which arrived in Node 22 and
- * is what the generated project's own `engines` field is really about. On an
- * older runtime its CLI fails inside oclif's command loader, and what surfaces
- * is `command build not found` under a SyntaxError about `node:fs` — which reads
- * like the template moved. Say the real reason instead.
- */
+/** The generated project's `engines` floor, and the Node this script spawns must meet it. */
 const MINIMUM_NODE = 24;
 
 /**
- * The `node` on PATH, which is the one every step below spawns.
- *
- * Not `process.versions.node`: this script runs under bun, and bun reports the
- * Node version it emulates rather than the binary it would exec. Those two are
- * unrelated numbers, and the one that decides whether the framework's CLI loads
- * is the binary's.
+ * The `node` on PATH, which is the one every step below spawns. Not
+ * `process.versions.node`: this script runs under bun, which reports the Node
+ * version it emulates rather than the binary it would exec.
  */
 const nodeVersion = spawnSync("node", ["--version"], { encoding: "utf-8" })
 	.stdout?.trim()
@@ -237,18 +199,16 @@ if (!nodeVersion) {
 if (Number(nodeVersion.split(".")[0]) < MINIMUM_NODE) {
 	fail(
 		`this needs Node ${MINIMUM_NODE} or newer, and \`node\` on PATH is ${nodeVersion}`,
-		"the generated project declares the same floor in its engines field, and the framework's CLI does not load below it",
+		"the generated project declares the same floor in its engines field",
 	);
 }
 
 console.log(`node      ${nodeVersion}`);
-console.log(`template  ${template ?? "the commit packages/kit/cli/template.ts pins"}`);
 console.log(`app       ${app}`);
 
 // `dist/` is gitignored, so a fresh checkout has none, and nothing in `bun
 // install` builds a workspace package. Without this the app's every import of
-// `@waniwani/kit` resolves to a file that is not there, and the build fails
-// before it reaches the template at all.
+// `@waniwani/kit` resolves to a file that is not there.
 // `npm`, though this repo installs with bun: the script it runs is two plain
 // `tsc` invocations, so the two are equivalent here, and npm ships with node.
 // One less thing that has to be on PATH for the contract to be runnable.
@@ -264,10 +224,8 @@ run("bun", ["run", "build"], { cwd: SDK_DIR, reason: "the SDK does not build" })
 run("bun", ["run", "build"], { cwd: CLI_DIR, reason: "the CLI does not build" });
 run("npm", ["run", "build"], { cwd: KIT_DIR, reason: "the kit does not compile" });
 
-heading("Generate and build the example app against the template");
-run("node", [CLI, "build", app, ...templateArgs], {
-	reason: "the app does not build against this template",
-});
+heading("Generate and build the example app");
+run("node", [CLI, "build", app], { reason: "the app does not build" });
 
 heading("Check the app's Tailwind utilities reached the bundle");
 const assetsDir = join(app, ".waniwani/dist/assets/assets");
@@ -276,14 +234,14 @@ if (!existsSync(assetsDir)) {
 }
 const stylesheet = readdirSync(assetsDir).find((file) => /^style-.*\.css$/.test(file));
 if (!stylesheet) {
-	fail(`no style-*.css in ${assetsDir}`, "the template's style entry did not reach the build");
+	fail(`no style-*.css in ${assetsDir}`, "the project's style entry did not reach the build");
 }
 const css = readFileSync(join(assetsDir, stylesheet), "utf-8");
 const missing = CSS_MARKERS.filter((marker) => !css.includes(marker));
 if (missing.length > 0) {
 	fail(
 		`${missing.join(", ")} missing from ${stylesheet}`,
-		"the template's Tailwind setup is not reaching the app's source: widgets would build green and serve unstyled",
+		"the project's Tailwind setup is not reaching the app's source: widgets would build green and serve unstyled",
 	);
 }
 console.log(`  ✓ ${CSS_MARKERS.join(", ")} in ${stylesheet}`);
@@ -312,7 +270,7 @@ async function waitForPortFree(url: string, attempts = 30): Promise<void> {
 
 /**
  * Start the built app with `extra` in its env and wait for `initialize`. Its own
- * process group, so the framework's children go down with it.
+ * process group, so the server goes down with the CLI.
  */
 async function serve(extra: Record<string, string>): Promise<Served> {
 	const child = spawn("node", [CLI, "start", app], {
@@ -434,7 +392,7 @@ if (!preflight.ok || !preflight.headers.get("access-control-allow-origin")) {
 	served.stop();
 	fail(
 		`the /mcp preflight answered ${preflight.status}`,
-		"expected a 2xx with Access-Control-Allow-Origin: the runtime's CORS mount is not ahead of the framework's /mcp handler",
+		"expected a 2xx with Access-Control-Allow-Origin: the runtime's CORS mount is not ahead of the /mcp handler",
 	);
 }
 console.log("  ✓ /mcp answers a preflight from another origin");
@@ -459,7 +417,7 @@ if (!viewHtml || !/^<!doctype html>/i.test(viewHtml)) {
 }
 console.log(`  ✓ ${view.uri} starts with a doctype`);
 
-// The template constructs its server without OAuth, so the page says so.
+// The kit serves without OAuth, so the page says so.
 if (docs.signIn !== "none" || docs.flowInputShown) {
 	served.stop();
 	fail(
@@ -536,6 +494,64 @@ console.log(`  ✓ /docs follows the surface`);
 served.stop();
 await served.stopped;
 
+/**
+ * The wire against `test/fixtures/server-*.json`, recorded from the same app on
+ * kit 1.x, and matched exactly. The server runs
+ * offline: a key so flows compile, and an API URL nothing listens on.
+ */
+const OFFLINE = {
+	OPENAI_APPS_CHALLENGE_TOKEN: "tok",
+	FLOW_STORE: "memory",
+	WANIWANI_API_KEY: "wwk_parity_offline",
+	WANIWANI_API_URL: "http://127.0.0.1:9",
+};
+async function compareWire(label: string, fixture: string, extra: Record<string, string>) {
+	heading(`Compare the ${label} wire with the kit 1.x recording`);
+	const server = await serve({ ...OFFLINE, ...extra });
+	const out = join(mkdtempSync(join(tmpdir(), "waniwani-wire-")), `${label}.json`);
+	const calls = join(KIT_DIR, "scripts/parity", `${label}.calls.json`);
+	run(
+		"bun",
+		[join(KIT_DIR, "scripts/parity.ts"), "record", `http://localhost:${port}`, out, calls],
+		{
+			reason: "the served app could not be recorded",
+		},
+	);
+	server.stop();
+	await server.stopped;
+
+	const recorded = readFileSync(out, "utf-8");
+	const expected = readFileSync(join(KIT_DIR, "test/fixtures", fixture), "utf-8");
+	if (JSON.stringify(JSON.parse(recorded)) !== JSON.stringify(JSON.parse(expected))) {
+		run(
+			"bun",
+			[join(KIT_DIR, "scripts/parity.ts"), "diff", join(KIT_DIR, "test/fixtures", fixture), out],
+			{
+				tolerate: true,
+			},
+		);
+		fail(`the ${label} wire moved from the recording`, "every difference is listed above");
+	}
+	console.log(`  ✓ tools, resources, results and routes match ${fixture}`);
+}
+
+await compareWire("oney", "server-oney.json", {});
+await compareWire("oney-lite", "server-oney-lite.json", { WANIWANI_SURFACE: "lite" });
+
+heading("Check the kit and the project declare no retired dependency");
+{
+	const banned = /^(skybridge|@skybridge\/.*|alpic|@alpic\/.*)$/;
+	const manifests = [join(KIT_DIR, "package.json"), join(app, ".waniwani/package.json")];
+	for (const file of manifests) {
+		const manifest = JSON.parse(readFileSync(file, "utf-8"));
+		const found = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
+			.flatMap((field) => Object.keys(manifest[field] ?? {}))
+			.filter((name) => banned.test(name));
+		if (found.length > 0) fail(`${file} depends on ${found.join(", ")}`);
+	}
+	console.log("  ✓ neither the kit nor the generated project declares one");
+}
+
 if (flags["skip-eject"]) {
 	console.log(`\n${dim("skipping the eject step")}`);
 } else {
@@ -544,8 +560,8 @@ if (flags["skip-eject"]) {
 	// and nothing the workspace would have hoisted into it.
 	const ejected = mkdtempSync(join(tmpdir(), "waniwani-contract-"));
 	try {
-		run("node", [CLI, "eject", app, "--out", ejected, ...templateArgs], {
-			reason: "eject does not produce a tree from this template",
+		run("node", [CLI, "eject", app, "--out", ejected], {
+			reason: "eject does not produce a tree",
 		});
 		installEjected(ejected);
 		run("npm", ["run", "build"], {
@@ -557,4 +573,4 @@ if (flags["skip-eject"]) {
 	}
 }
 
-console.log(`\n${green("✓ the template holds up its end")}`);
+console.log(`\n${green("✓ the kit holds up its end")}`);

@@ -44,6 +44,7 @@ import {
  * read from `useToolInfo()`. What remains — `source`/`token`/`sessionId`
  * overrides and `metadata` passthrough — keeps its field docs from the core.
  */
+/** @deprecated See {@link useWaniwani}. */
 export type SkybridgeWaniwaniOptions = Omit<
 	Extract<UseWaniwaniOptions, { endpoint?: undefined }>,
 	"endpoint" | "toolResponseMetadata"
@@ -52,6 +53,10 @@ export type SkybridgeWaniwaniOptions = Omit<
 export type { WaniwaniWidget } from "./hooks/use-waniwani";
 
 /**
+ * @deprecated In a `@waniwani/kit` app, import `useWaniwani` from
+ * `@waniwani/kit/web`: same options, same return value. This entry goes away in
+ * the next major version.
+ *
  * `useWaniwani` for skybridge-hosted MCP-app widgets. Resolves the Waniwani
  * config from skybridge's `useToolInfo().responseMetadata` and returns the same
  * `track` surface as the core hook, with session identity stamped

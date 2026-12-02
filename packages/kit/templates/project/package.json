@@ -1,0 +1,38 @@
+{
+	"name": "waniwani-app",
+	"version": "0.0.1",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"dev": "tsx watch src/server.ts",
+		"build": "node src/_runtime/build.ts",
+		"start": "NODE_ENV=production node dist/server.js",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check",
+		"lint:fix": "biome check --write",
+		"format": "biome format --write"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "1.29.0",
+		"@waniwani/sdk": "^1.0.0",
+		"dotenv": "^17.4.1",
+		"react": "^19.2.4",
+		"react-dom": "^19.2.4",
+		"vite": "^8.1.5",
+		"zod": "^4.3.6"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.13",
+		"@tailwindcss/vite": "^4.3.3",
+		"@types/node": "^24.12.0",
+		"@types/react": "^19.2.14",
+		"@types/react-dom": "^19.2.3",
+		"@vitejs/plugin-react": "^6.0.3",
+		"tailwindcss": "^4.3.3",
+		"tsx": "^4.20.6",
+		"typescript": "^6.0.2"
+	},
+	"engines": {
+		"node": ">=24.14.1"
+	}
+}
