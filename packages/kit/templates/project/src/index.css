@@ -1,0 +1,29 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
+/* Two utilities every widget stylesheet has carried, kept so an upgrade leaves
+   each app's stylesheet byte for byte as it was. */
+@source inline("fixed filter");
+
+/* The host chat client hands the colour scheme to the view (`useLayout().theme`)
+   rather than to the browser, so the `dark:` variant hangs off a `dark` class
+   you put on your wrapper element instead of `prefers-color-scheme`. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Every entry here becomes a utility: `--color-ink` gives you
+   `text-ink` / `bg-ink`, `--font-sans` gives you `font-sans`. Rebrand the
+   template by editing these values. */
+@theme {
+	--font-sans: "Inter", system-ui, -apple-system, sans-serif;
+
+	--color-ink: #0a1334;
+	--color-ink-muted: #5a628a;
+	--color-surface: #ffffff;
+	--color-surface-muted: #f5f6fa;
+}
+
+@layer base {
+	body {
+		color: var(--color-ink);
+		-webkit-font-smoothing: antialiased;
+	}
+}

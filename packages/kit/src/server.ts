@@ -2,18 +2,16 @@
  * The shared MCP runtime.
  *
  * Every Waniwani MCP app runs this exact code. App repos contain no server
- * bootstrap, so a runtime fix is one package bump away for all of them — no
- * 30-repo sweep, no per-repo verification.
+ * bootstrap, so a runtime fix is one package bump away for all of them.
  *
- * The server itself belongs to the distribution template, which constructs it,
- * registers whatever tools it ships, and runs it. The CLI generates one file
- * against that seam — `src/waniwani.ts` — which imports the app's modules and
- * hands them to `registerApp()`. Nothing else.
+ * The generated project's `src/server.ts` is one call to `serve()`, which builds
+ * the server, registers the `search` tool, and hands the server to the
+ * generated `src/waniwani.ts`, whose `registerApp()` passes the app's modules to
+ * `registerApp()` here.
  */
 
 import cors from "cors";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
-import type { McpServer, ToolMeta, ViewName } from "skybridge/server";
 import { type DocsApp, type DocsEntry, docsHandler } from "./docs.js";
 import type {
 	EndpointDefinition,
@@ -23,8 +21,12 @@ import type {
 	ToolHints,
 	WidgetCsp,
 } from "./index.js";
+import type { AppServer } from "./runtime/app-server.js";
 import { narrow, SURFACE_ENV } from "./surface.js";
 
+export type { ToolConfig, ViewConfig } from "./runtime/app-server.js";
+export { AppServer } from "./runtime/app-server.js";
+export { type AppDefinition, serve } from "./runtime/serve.js";
 // The generated `waniwani.ts` imports this from `@waniwani/kit/server`.
 export { resolveSurface } from "./surface.js";
 
@@ -109,14 +111,11 @@ function resourceDomains(csp: WidgetCsp | undefined, styleDomains: string[]) {
  * A chat host that frames widgets at a height of its own choosing reads
  * `ui.autoHeight` to size the frame from the widget's content instead, so a
  * card taller than that frame is neither clipped nor scrolled inside it. Hosts
- * that do not read it ignore the key, and the framework merges
+ * that do not read it ignore the key. `AppServer.registerTool` merges
  * `ui.resourceUri` into this same object when it registers the view.
- *
- * The cast is because `ui` is typed for the keys the MCP Apps spec defines,
- * and `autoHeight` is a host extension rather than one of them.
  */
-function widgetMeta(autoHeight: boolean | undefined): ToolMeta {
-	return { ui: { autoHeight: autoHeight !== false } } as unknown as ToolMeta;
+function widgetMeta(autoHeight: boolean | undefined): Record<string, unknown> {
+	return { ui: { autoHeight: autoHeight !== false } };
 }
 
 /**
@@ -218,12 +217,12 @@ function endpointErrorHandler(path: string): ErrorRequestHandler {
 /**
  * Mount an app's HTTP endpoints on the server's Express app.
  *
- * Everything the framework does not do for us is done here, once, rather than
- * left to each endpoint to remember: CORS (a widget calls from another origin),
- * a JSON body parser (the framework installs none, so `req.body` would be
- * `undefined`), the method guard, and the error envelope.
+ * Everything an endpoint needs is done here, once, rather than left to each
+ * endpoint to remember: CORS (a widget calls from another origin), a JSON body
+ * parser with the endpoint's own options, the method guard, and the error
+ * envelope.
  */
-function registerEndpoints(server: McpServer, endpoints: NonNullable<Manifest["endpoints"]>): void {
+function registerEndpoints(server: AppServer, endpoints: NonNullable<Manifest["endpoints"]>): void {
 	for (const { path, def } of endpoints) {
 		const methods = def.method ? [def.method].flat().map((m) => m.toUpperCase()) : undefined;
 
@@ -278,25 +277,11 @@ function docsModel(served: Manifest, oauth: boolean | undefined) {
 }
 
 /**
- * Whether the server was constructed with an `oauth` provider, which puts
- * `/mcp` behind a bearer token. The framework sets the flag in its constructor,
- * so it holds by the time an app registers, but keeps it off its public type.
- * `undefined` when a framework version stops carrying it.
+ * Register an app's tools, widgets, flows and endpoints onto the server
+ * `serve()` built. `serve()` owns construction, the `search` tool,
+ * `withWaniwani` and `run()`; this adds the app's own registrations alongside.
  */
-function oauthEnabled(server: McpServer): boolean | undefined {
-	const flag = (server as unknown as { oauthEnabled?: unknown }).oauthEnabled;
-	return typeof flag === "boolean" ? flag : undefined;
-}
-
-/**
- * Register an app's tools, widgets and flows onto a server the template built.
- *
- * The template owns construction, its own tools, `withWaniwani`, and `run()`.
- * This adds to that server rather than replacing it, so a tool the template
- * ships reaches every app built on it — one publish, not thirty edits — and an
- * app's own tools sit alongside it.
- */
-export async function registerApp(server: McpServer, manifest: Manifest): Promise<McpServer> {
+export async function registerApp(server: AppServer, manifest: Manifest): Promise<AppServer> {
 	const served = manifest.surface ? narrow(manifest, manifest.surface) : manifest;
 	const { tools, widgets, flows, endpoints = [], styleDomains = [] } = served;
 	if (manifest.surface) {
@@ -305,19 +290,15 @@ export async function registerApp(server: McpServer, manifest: Manifest): Promis
 		);
 	}
 
-	// Before the tools, because Express matches in registration order and the
-	// framework mounts `/mcp` and its OAuth metadata after this function returns.
-	// The ordering is the reason an endpoint is reachable at all, and it is also
-	// why `waniwani check` refuses the two `/.well-known/` names the framework
-	// serves itself: a mount here wins, so a clash would be an app answering
-	// discovery rather than a 404 anybody could read.
+	// Before the tools, because Express matches in registration order and
+	// `run()` mounts `/mcp` after this function returns.
 	registerEndpoints(server, endpoints);
 
 	// Mounted here for the same ordering reason, from the narrowed lists, so a
 	// surface's page shows that surface. No app endpoint can take the path:
 	// endpoints live under `/api/` and `/.well-known/`.
 	if (manifest.docs !== false) {
-		server.express.get("/docs", docsHandler(docsModel(served, oauthEnabled(server))));
+		server.express.get("/docs", docsHandler(docsModel(served, server.oauthEnabled)));
 	}
 
 	// Widgets: one `data` schema drives the input schema, the structured output,
@@ -338,7 +319,7 @@ export async function registerApp(server: McpServer, manifest: Manifest): Promis
 				annotations: annotations(def.title, def.hints, { readOnly: true }),
 				_meta: widgetMeta(def.autoHeight),
 				view: {
-					component: name as ViewName,
+					component: name,
 					description: def.description,
 					csp: {
 						...def.csp,
@@ -399,13 +380,12 @@ export async function registerApp(server: McpServer, manifest: Manifest): Promis
 	}
 
 	// Flows arrive from the SDK shaped for the MCP SDK's `(name, config, handler)`
-	// call, which the framework replaced with a single config carrying the name.
+	// call; `registerTool` takes one config carrying the name.
 	for (const flow of flows) {
 		server.registerTool({ ...flow.config, name: flow.name }, flow.handler);
 	}
 
-	// `withWaniwani` is deliberately not called here. It wraps every registered
-	// handler in place, so it has to run after the last registration — which is
-	// the template's, not this function's. `src/server.ts` calls it.
+	// `withWaniwani` is not called here. It wraps every registered handler in
+	// place, so it runs after the last registration, in `serve()`.
 	return server;
 }

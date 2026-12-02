@@ -50,18 +50,15 @@ function widgetsShownBy(flowFile: string): string[] {
 }
 
 /**
- * The `/.well-known/` names the framework serves itself once an app configures
- * OAuth: the protected-resource document a client reads to find the
- * authorization server, and the authorization-server metadata beside it.
+ * The `/.well-known/` names OAuth discovery uses: the protected-resource
+ * document a client reads to find the authorization server, and the
+ * authorization-server metadata beside it.
  *
- * An app's endpoints are mounted before the framework's, so a file at one of
- * these names wins and the app stops being discoverable — a 200 with the wrong
- * body, which is harder to read than a 404. The kit cannot see whether OAuth is
- * on, because that lives in the template's own `src/server.ts`, so the names are
- * refused whether it is or not. Nothing an app has to say belongs at either of
- * them anyway.
+ * A file at one of these names would answer discovery requests with a body no
+ * OAuth client can use, which is harder to read than a 404. Nothing an app has
+ * to say belongs at either of them, so both are refused.
  */
-const FRAMEWORK_WELL_KNOWN = new Set(["oauth-authorization-server", "oauth-protected-resource"]);
+const OAUTH_WELL_KNOWN = new Set(["oauth-authorization-server", "oauth-protected-resource"]);
 
 class Report implements ReportShape {
 	readonly root: string;
@@ -127,7 +124,7 @@ function checkStructure(app: App, report: Report): void {
 		}
 	}
 
-	// Styling is Tailwind, out of the template's `src/index.css`. Nothing imports
+	// Styling is Tailwind, out of the project's `src/index.css`. Nothing imports
 	// an app's own CSS, so a styles.css is a file whose rules never load — and it
 	// fails in the worst way, by rendering an unstyled widget rather than an
 	// error. Naming it here costs one deletion; missing it costs a debugging
@@ -136,7 +133,7 @@ function checkStructure(app: App, report: Report): void {
 		report.error(
 			rel(root, file),
 			"app CSS is not bundled — nothing imports this file",
-			"style with Tailwind utility classes in ui.tsx; the template's src/index.css carries the @theme tokens and the `dark` variant",
+			"style with Tailwind utility classes in ui.tsx; the project's src/index.css carries the @theme tokens and the `dark` variant",
 		);
 	}
 
@@ -205,11 +202,11 @@ function checkStructure(app: App, report: Report): void {
 		}
 
 		const name = endpoint.segments[1];
-		if (endpoint.mount === "well-known" && name && FRAMEWORK_WELL_KNOWN.has(name)) {
+		if (endpoint.mount === "well-known" && name && OAUTH_WELL_KNOWN.has(name)) {
 			report.error(
 				where,
-				`/.well-known/${name} belongs to the framework's OAuth support`,
-				"an app's endpoints mount ahead of the framework's, so this one would answer discovery requests with a body no client can use. Serve the app's own document under a name of its own.",
+				`/.well-known/${name} is an OAuth discovery path`,
+				"an OAuth client reading this path would get a body it cannot use. Serve the app's own document under a name of its own.",
 			);
 		}
 

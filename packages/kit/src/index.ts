@@ -335,8 +335,8 @@ export type HttpMethod = "get" | "post" | "put" | "patch" | "delete" | "head" | 
  *
  * This exists for the browser and for other machines, not for the model. A
  * widget runs in a cross-origin iframe and can `fetch()` its own server at
- * `window.skybridge.serverUrl` — for a booking, a price lookup, a webhook
- * receiver — and the model never sees the call. Anything the *model* should be
+ * `useServerUrl()` from `@waniwani/kit/web` — for a booking, a price lookup, a
+ * webhook receiver — and the model never sees the call. Anything the *model* should be
  * able to reach belongs in `tools/`, not here.
  *
  * The path comes from the file's location, prefix included, from either of the

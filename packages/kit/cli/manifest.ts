@@ -64,3 +64,9 @@ export const PACKAGE_VERSION = MANIFEST.version ?? "0.0.0";
  * `node_modules/`, which is why `dist/` exists.
  */
 export const RUNTIME_SRC = join(PACKAGE_ROOT, "src");
+
+/**
+ * The project files every generated project starts from: the server entry, the
+ * Vite and TypeScript configs, the Tailwind entry and the deploy files.
+ */
+export const PROJECT_DIR = join(PACKAGE_ROOT, "templates", "project");
