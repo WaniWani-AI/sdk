@@ -63,7 +63,6 @@
 		"react-dom": "^19.2.4",
 		"storybook": "^10.5.2",
 		"streamdown": "^2.1.0",
-		"tailwind-merge": "^3.4.0",
 		"tailwindcss": "^4",
 		"tsup": "^8.3.5",
 		"use-stick-to-bottom": "^1.1.3",

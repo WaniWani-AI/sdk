@@ -561,3 +561,20 @@ describe("a press outside the open panel closes it", () => {
 		expect(state()).toBe("hidden");
 	});
 });
+
+describe("same class strings as the script", () => {
+	test("cn joins conflicting utilities in order, as embed.js always has", async () => {
+		const { cn } = await import("../../lib/utils");
+		expect(cn("ww:px-4 ww:py-2", "ww:px-0.5 ww:pt-2.5")).toBe(
+			"ww:px-4 ww:py-2 ww:px-0.5 ww:pt-2.5",
+		);
+	});
+
+	test("both builds replace tailwind-merge with the same join", () => {
+		const config = readFileSync(resolve(SRC, "../tsup.config.ts"), "utf-8");
+		const aliases = config.match(
+			/"tailwind-merge": "\.\/src\/embed\/shims\/tailwind-merge\.ts"/g,
+		);
+		expect(aliases?.length).toBe(2);
+	});
+});

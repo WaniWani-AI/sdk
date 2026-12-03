@@ -135,8 +135,9 @@ export interface SuggestionsConfig {
 
 /**
  * Per-slot class name overrides for the chat widget. Each string is appended
- * to the slot's own classes (merged with `tailwind-merge`, `ww` prefix). Use
- * with your own (prefixed or plain) CSS to restyle any element. In the React
+ * to the slot's own classes. Your utilities load in a later layer than the
+ * widget's, so they win. Use with your own (prefixed or plain) CSS to restyle
+ * any element. In the React
  * path these reach into internals directly; in the `<script>` embed, prefer
  * the stable `.ww-*` semantic classes with a `data-css` stylesheet.
  */
