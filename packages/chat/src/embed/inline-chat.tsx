@@ -13,7 +13,7 @@ import {
 	useMemo,
 	useRef,
 } from "react";
-import type { ChatHandle } from "../@types";
+import type { ChatEmbedProps, ChatHandle } from "../@types";
 import { useSuggestionIngest } from "../hooks/use-suggestion-ingest";
 import { ChatEmbed } from "../layouts/chat-embed";
 import { useBootTiming } from "../lib/timing-context";
@@ -39,6 +39,20 @@ export interface InlineChatProps {
 	 * hidden, so conversation state survives an SPA route change away and back.
 	 */
 	onVisibilityChange?: (visible: boolean) => void;
+	/**
+	 * Extra `ChatEmbed` props that no `data-*` attribute can carry: a React
+	 * node, a class map. Only `WaniwaniChat` passes it; set keys win over what
+	 * the config resolved.
+	 */
+	chatProps?: Pick<
+		ChatEmbedProps,
+		| "className"
+		| "classNames"
+		| "headerActions"
+		| "welcome"
+		| "welcomeVariant"
+		| "allowAttachments"
+	>;
 }
 
 export interface InlineChatHandle {
@@ -53,6 +67,7 @@ export const InlineChat = forwardRef<InlineChatHandle, InlineChatProps>(
 			scriptConfig,
 			onReady,
 			onVisibilityChange,
+			chatProps,
 		},
 		ref,
 	) {
@@ -185,6 +200,7 @@ export const InlineChat = forwardRef<InlineChatHandle, InlineChatProps>(
 					locale={config.locale}
 					messages={messages}
 					initializing={!ready}
+					{...chatProps}
 				/>
 			</WidgetEventsProvider>
 		);

@@ -4,185 +4,107 @@ import type { FrontendTrackingClient } from "@waniwani/core/tracking/frontend";
 import {
 	forwardRef,
 	type ReactNode,
+	useCallback,
 	useEffect,
 	useImperativeHandle,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type {
-	ChatAppearance,
 	ChatClassNames,
 	ChatHandle,
-	ShowToolCalls,
 	VisitorIdInput,
 	WelcomeConfig,
 } from "../@types";
+import { ComposerChat, type ComposerChatHandle } from "../embed/composer-chat";
 import type { EmbedConfig } from "../embed/config";
 import { resolveConfig } from "../embed/config";
 import {
-	fetchRemoteConfig,
-	loadCachedConfig,
-	saveCachedConfig,
-} from "../embed/remote-config";
-import { useVisibilityGate } from "../embed/use-pathname";
-import { useSuggestions } from "../embed/use-suggestions";
+	CONTAINER_ATTR,
+	createCustomCssLink,
+	prepareComposerContainer,
+	prepareInlineContainer,
+} from "../embed/container";
+import { FloatingChat, type FloatingChatHandle } from "../embed/floating-chat";
+import { InlineChat, type InlineChatHandle } from "../embed/inline-chat";
+import { createEmbedTrackClient, startEmbedServices } from "../embed/services";
 import type { WidgetEvent } from "../embed/widget-events";
-import { createWidgetEventEmitter } from "../embed/widget-events";
-import { WidgetEventsProvider } from "../embed/widget-events-context";
-import { useSuggestionIngest } from "../hooks/use-suggestion-ingest";
-import type { Locale, LocaleMessageOverrides, MessageOverrides } from "../i18n";
+import { createNoopChatTrackClient } from "../lib/chat-track";
 import {
-	createChatTrackClient,
-	createNoopChatTrackClient,
-} from "../lib/chat-track";
-import { firePageView } from "../lib/page-view";
-import { markConfigSource, setTimingMetadata } from "../lib/timing";
-import { useBootTiming } from "../lib/timing-context";
-import { ChatEmbed } from "./chat-embed";
+	applyVisitorId,
+	getOrCreateVisitorId,
+	setVisitorId,
+} from "../lib/visitor-context";
+
+const DEFAULT_API = "https://app.waniwani.ai/api/mcp/chat";
+
+// Layout effects warn during a server render; there is no DOM to prepare there.
+const useIsomorphicLayoutEffect =
+	typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** Top-level props of `WaniwaniChat` that are also `init()` options. */
+type TopLevelOptions = "token" | "channelId" | "visitorId" | "onEvent";
 
 /**
- * Safety net so a stalled `/config` doesn't leave the chat surface blank
- * forever. After this, the chrome fades in with whatever we have
- * (programmatic overrides + defaults) even if the fetch is still pending.
+ * Per-page options for `WaniwaniChat`: every option `WaniWani.chat.init()`
+ * takes (`mode`, `panelLayout`, `composer`, `sendIcon`, `appearance`,
+ * `avatar`, …), with the same names, types and defaults, plus a few React-only
+ * fields. The type is derived from the script's own config, so an option added
+ * to the script is an option here too. The Waniwani dashboard stays the source
+ * of truth for the agent's display config; these override it on this page.
  */
-const READINESS_TIMEOUT_MS = 600;
-
-/**
- * Per-page overrides for `WaniwaniChat`. The Waniwani dashboard is the
- * source of truth for the agent's display config; reach for these only
- * when you need a local tweak that doesn't justify cloning an agent.
- *
- * `welcome` (with a `ReactNode` icon) is the one field that cannot live
- * in the dashboard — it has to be passed here when used.
- */
-export interface WaniwaniChatOverrides {
-	/** Sticky header title. */
-	title?: string;
-	/**
-	 * Force-hide the sticky header. Useful when the host page already provides
-	 * its own chrome and a header would be redundant.
-	 */
-	hideHeader?: boolean;
+export interface WaniwaniChatOverrides
+	extends Omit<Partial<EmbedConfig>, TopLevelOptions> {
 	/**
 	 * Controls rendered at the right end of the sticky header, after the New
 	 * chat and history buttons, sharing their row and alignment. Shows the
-	 * header when set, unless `hideHeader` is true.
+	 * header when set, unless `hideHeader` is true. Inline only.
 	 */
 	headerActions?: ReactNode;
-	/** Greeting shown before the first user message. */
-	welcomeMessage?: string;
-	/** Rich welcome screen (icon, title, suggestion cards). Takes precedence over `welcomeMessage`. */
+	/**
+	 * Rich welcome screen with a React node as its icon. Takes precedence over
+	 * `welcomeTitle` / `welcomeMessage`. Inline only.
+	 */
 	welcome?: WelcomeConfig;
-	/** Placeholder for the input field. */
-	placeholder?: string;
-	/** Initial suggestion chips. */
-	suggestions?: string[];
-	/** Persist conversations across reloads in IndexedDB. */
-	enableThreadHistory?: boolean;
-	/**
-	 * How tool calls render: `true` (default) shows full request/response
-	 * panels, `"titles-only"` shows a compact indicator with just the tool
-	 * title, `false` hides tool calls entirely.
-	 */
-	showToolCalls?: ShowToolCalls;
-	/**
-	 * Text shown for a tool call, keyed by tool name. A tool with no entry
-	 * shows its own title, or its name in words.
-	 */
-	toolLabels?: Record<string, string>;
-	/** Enable file attachments in the input. */
-	allowAttachments?: boolean;
-	/**
-	 * Theme preset (`light`/`dark`/`auto`) plus per-property overrides.
-	 *
-	 * ```tsx
-	 * appearance={{ theme: "dark", variables: { primaryColor: "#ff6b6b" } }}
-	 * ```
-	 */
-	appearance?: ChatAppearance;
-	/** Per-slot class name overrides. See `ChatClassNames`. */
+	/** Per-slot class name overrides. See `ChatClassNames`. Inline only. */
 	classNames?: ChatClassNames;
-	/** Chat API URL. Defaults to `https://app.waniwani.ai/api/mcp/chat`. */
-	api?: string;
-	/** Override the MCP server URL (rarely needed). */
-	mcpServerUrl?: string;
+	/** Enable file attachments in the input. Inline only. */
+	allowAttachments?: boolean;
 	/**
 	 * @deprecated Ignored. Every turn goes through `api`. Removed in 2.0.0.
 	 */
 	sessionApi?: string;
-	/**
-	 * AI transparency notice rendered under the input (EU AI Act compliance).
-	 * String overrides the default wording; `false` hides it.
-	 */
-	disclaimer?: string | false;
-	/** @internal Enterprise only: hides the "powered by Waniwani" logo. */
-	hidePoweredBy?: boolean;
-	/**
-	 * UI language for built-in labels. One of `"en"`, `"fr"`, `"es"`.
-	 * When omitted, the widget detects the locale from `<html lang>` /
-	 * `navigator.language` and falls back to English.
-	 */
-	locale?: Locale;
-	/**
-	 * Per-key overrides on top of the resolved locale catalog. Lets you
-	 * tweak individual built-in strings without contributing a full locale.
-	 * Flat (applies to every locale) or keyed by locale.
-	 */
-	messages?: MessageOverrides | LocaleMessageOverrides;
-	/**
-	 * Opt out of the top-of-funnel `page.viewed` event fired once on mount.
-	 * Defaults to `false` (the event fires). Set `true` on surfaces where a
-	 * page view is meaningless and would pollute the customer's funnel — an
-	 * already-authenticated app shell, an internal tool, a preview, etc.
-	 */
-	disablePageView?: boolean;
 }
 
 /**
- * Hosted-tier Waniwani chat. The React counterpart to the `<script>` embed.
+ * Hosted-tier Waniwani chat: `embed.js` as a React component. It renders the
+ * same components the script mounts, takes the same options (in `overrides`),
+ * starts the same services (WebMCP, agent beacon, host-page tracking) and
+ * exposes the same controls on its ref (`open`, `close`, `toggle`,
+ * `sendMessage`, `track`, `identify`, `setVisitorId`, …).
  *
- * Configure the agent (title, welcome message, suggestions, theme, tool
- * behavior) in the Waniwani dashboard — the component fetches that config
- * on mount. Pass a `wwp_...` token and the `channelId` of the agent, and
- * you're done.
- *
- * Forward a `ChatHandle` ref to drive the chat imperatively
- * (`sendMessage`, `sendMessageAndWait`, `reset`, `focus`, `messages`).
- *
- * Use `overrides` only for per-page tweaks that don't justify a new agent,
- * or for the `welcome` field (which can't be serialized to the dashboard
- * because its `icon` is a `ReactNode`).
+ * Configure the agent in the Waniwani dashboard; the component fetches that
+ * config on mount. Pass a `wwp_...` token and the agent's `channelId`.
  *
  * If you are self-hosting the chat backend, use {@link ChatEmbed} instead.
  *
  * @example
  * ```tsx
- * import { useRef } from "react";
- * import { WaniwaniChat, type ChatHandle } from "@waniwani/chat";
- *
- * function MyPage() {
- *   const ref = useRef<ChatHandle>(null);
- *
- *   return (
- *     <>
- *       <WaniwaniChat
- *         ref={ref}
- *         token="wwp_..."
- *         channelId="51c3658a-..."
- *       />
- *       <button onClick={() => ref.current?.sendMessage("Show me pricing")}>
- *         Ask about pricing
- *       </button>
- *     </>
- *   );
- * }
+ * <WaniwaniChat
+ *   token="wwp_..."
+ *   channelId="51c3658a-..."
+ *   visitorId={() => amplitude.getDeviceId()}
+ *   overrides={{ mode: "composer", panelLayout: "sidebar" }}
+ * />
  * ```
  */
 export interface WaniwaniChatProps {
-	/** Public token (`wwp_...`) from the Waniwani dashboard. */
+	/** Public token (`wwp_...`) from the Waniwani dashboard. `data-token`. */
 	token: string;
-	/** Agent channel ID — routes the conversation to the right agent. */
+	/** Agent channel ID: routes the conversation to the right agent. `data-channel-id`. */
 	channelId?: string;
 	/**
 	 * Override the anonymous visitor id the widget generates with one you
@@ -191,242 +113,234 @@ export interface WaniwaniChatProps {
 	 * and events correlate to the same visitor, and server-side MCP tools and
 	 * flows read it back as `context.waniwani.visitorId`.
 	 *
-	 * A string, or a resolver that returns one — sync
+	 * A string, or a resolver that returns one, sync
 	 * (`() => posthog.get_distinct_id()`) or async
-	 * (`async () => (await sdk.ready()).id`), for analytics SDKs whose id is only
-	 * ready after they bootstrap. Read live on each request, so updating it
-	 * applies to the next message. A blank / failed result is ignored, keeping
-	 * the auto-generated, `localStorage`-persisted id. Leave unset to always use
-	 * the auto id.
+	 * (`async () => (await sdk.ready()).id`). Read live on each request, so
+	 * updating it applies to the next message. A blank or failed result is
+	 * ignored, keeping the auto-generated, `localStorage`-persisted id.
+	 * `data-visitor-id`.
 	 */
 	visitorId?: VisitorIdInput;
-	/** Additional class names applied to the root element. */
-	className?: string;
 	/**
-	 * Per-page overrides of dashboard-configured display fields. The
-	 * dashboard is the source of truth; use this only when a local tweak
-	 * doesn't justify a new agent, or to pass `welcome` (whose `icon`
-	 * can't be serialized to the dashboard).
+	 * Class names for the element `WaniwaniChat` renders in place: the chat
+	 * root inline, the composer's wrapper in `composer` mode. Unused in
+	 * `floating` and `off` mode, which render nothing in place.
 	 */
+	className?: string;
+	/** Every `init()` option, plus the React-only fields. */
 	overrides?: WaniwaniChatOverrides;
 	/**
-	 * Callback fired on chat lifecycle events (`chat.ready`, `message.sent`,
-	 * `message.received`, `session.started`, `thread.changed`, `chat.error`,
-	 * `suggestion.clicked`, `suggestions.shown`, `link.clicked`; `chat.opened`/`chat.closed` are
-	 * floating-embed-only and never fire here). Message events never include
-	 * the message text. Use it to mirror widget activity into the host page's
-	 * analytics. Exceptions thrown by the callback are swallowed and never
-	 * break the chat.
+	 * Callback fired on chat lifecycle events, as `init({ onEvent })`. Every
+	 * event carries the `mode`. Message events never include the message
+	 * text. Exceptions thrown by the callback are swallowed.
 	 */
 	onEvent?: (event: WidgetEvent) => void;
 }
 
-const DEFAULT_API = "https://app.waniwani.ai/api/mcp/chat";
+/**
+ * The `init()` options inside `overrides`, without the React-only fields.
+ * Exported for the parity test.
+ */
+export function overridesToConfig(
+	overrides: WaniwaniChatOverrides | undefined,
+): Partial<EmbedConfig> {
+	if (!overrides) {
+		return {};
+	}
+	const {
+		headerActions: _headerActions,
+		welcome: _welcome,
+		classNames: _classNames,
+		allowAttachments: _allowAttachments,
+		sessionApi: _sessionApi,
+		...options
+	} = overrides;
+	return options;
+}
+
+/**
+ * Keys a value on its content. `overrides` is usually an object literal, so
+ * its identity changes on every render; keying on content keeps the resolved
+ * config, and the effects keyed on it, from churning. Functions (in
+ * `messages`) are left out of the key, so pass a stable `messages` object if
+ * it carries function-valued keys that change.
+ */
+function useStable<T>(value: T): T {
+	const key = JSON.stringify(value) ?? "";
+	const ref = useRef({ key, value });
+	if (ref.current.key !== key) {
+		ref.current = { key, value };
+	}
+	return ref.current.value;
+}
+
+/** Drops undefined keys, so a spread never erases what the config resolved. */
+function defined<T extends object>(obj: T): Partial<T> {
+	return Object.fromEntries(
+		Object.entries(obj).filter(([, v]) => v !== undefined),
+	) as Partial<T>;
+}
+
+/** What every surface hands back: the script's mounted-embed shape. */
+interface SurfaceHandle {
+	open: () => void;
+	close: () => void;
+	toggle: () => void;
+	sendMessage: (text: string) => void;
+	sendMessageAndWait: (text: string) => Promise<unknown>;
+	reset: () => void;
+	restart: () => void;
+	copyConversation: () => Promise<boolean>;
+	focus: () => void;
+	getMessages: () => import("ai").UIMessage[];
+	getSessionId: () => string | undefined;
+}
+
+function inlineSurface(handle: InlineChatHandle | null): SurfaceHandle | null {
+	const chat = handle?.chat;
+	if (!chat) {
+		return null;
+	}
+	// Inline has no panel: the same no-ops `mountInline` returns.
+	return {
+		open: () => {},
+		close: () => {},
+		toggle: () => {},
+		sendMessage: (text) => chat.sendMessage(text),
+		sendMessageAndWait: (text) => chat.sendMessageAndWait(text),
+		reset: () => chat.reset(),
+		restart: () => chat.restart(),
+		copyConversation: () => chat.copyConversation(),
+		focus: () => chat.focus(),
+		getMessages: () => chat.messages,
+		getSessionId: () => chat.sessionId,
+	};
+}
 
 export const WaniwaniChat = forwardRef<ChatHandle, WaniwaniChatProps>(
 	function WaniwaniChat(props, ref) {
 		const { token, channelId, className, visitorId, overrides, onEvent } =
 			props;
 
-		// The inner ChatEmbed handle; the ref we expose augments it with the
-		// tracking surface (`track`, `identify`).
-		const innerRef = useRef<ChatHandle>(null);
-		const trackClientRef = useRef<FrontendTrackingClient | null>(null);
+		// `init()` seeds the visitor id once; here it follows the prop. A late
+		// async result is dropped after unmount or a change.
+		useEffect(() => applyVisitorId(visitorId), [visitorId]);
 
-		// One emitter per mount. The session id getter reads through the chat
-		// handle so events pick up the session id as soon as it exists.
-		// WaniwaniChat is an in-page mount and reports "inline", matching the
-		// `mode` tag on its chat requests and page.viewed events.
-		const widgetEvents = useMemo(
-			() =>
-				createWidgetEventEmitter({
-					mode: "inline",
-					getSessionId: () => innerRef.current?.sessionId,
-				}),
-			[],
-		);
-		useEffect(() => {
-			if (!onEvent) {
-				return;
-			}
-			return widgetEvents.subscribe(onEvent);
-		}, [onEvent, widgetEvents]);
+		// `onEvent` is usually an inline arrow; a stable forwarder keeps it out
+		// of the config, so a re-render never re-resolves the config for it.
+		const onEventRef = useRef(onEvent);
+		onEventRef.current = onEvent;
+		const forwardEvent = useCallback((event: WidgetEvent) => {
+			onEventRef.current?.(event);
+		}, []);
 
+		const options = useStable(overridesToConfig(overrides));
 		const programmatic = useMemo<Partial<EmbedConfig>>(
 			() => ({
+				...options,
+				api: options.api ?? DEFAULT_API,
 				token,
 				channelId,
-				api: overrides?.api,
-				mcpServerUrl: overrides?.mcpServerUrl,
-				title: overrides?.title,
-				hideHeader: overrides?.hideHeader,
-				welcomeMessage: overrides?.welcomeMessage,
-				placeholder: overrides?.placeholder,
-				suggestions: overrides?.suggestions,
-				enableThreadHistory: overrides?.enableThreadHistory,
-				showToolCalls: overrides?.showToolCalls,
-				toolLabels: overrides?.toolLabels,
-				appearance: overrides?.appearance,
-				disclaimer: overrides?.disclaimer,
-				hidePoweredBy: overrides?.hidePoweredBy,
-				locale: overrides?.locale,
+				onEvent: forwardEvent,
 			}),
-			[
-				token,
-				channelId,
-				overrides?.api,
-				overrides?.mcpServerUrl,
-				overrides?.title,
-				overrides?.hideHeader,
-				overrides?.welcomeMessage,
-				overrides?.placeholder,
-				overrides?.suggestions,
-				overrides?.enableThreadHistory,
-				overrides?.showToolCalls,
-				overrides?.toolLabels,
-				overrides?.appearance,
-				overrides?.disclaimer,
-				overrides?.hidePoweredBy,
-				overrides?.locale,
-			],
+			[options, token, channelId, forwardEvent],
 		);
+		const config = useMemo(
+			() => resolveConfig(programmatic, undefined, undefined),
+			[programmatic],
+		);
+		const mode = config.mode ?? "inline";
 
-		// Remote config is fetched once per (api, token) pair. Display fields
-		// from the dashboard are merged below the programmatic overrides, so
-		// any local override always wins.
-		//
-		// Initial state must match the server (no `window`) — reading
-		// `sessionStorage` here would cause a hydration mismatch on the
-		// cache-hit path. The cache is consulted in the `useEffect` below,
-		// which runs immediately after hydration; a cache hit flips state
-		// before the browser paints, so repeat visits still feel instant.
-		const resolvedApi = overrides?.api ?? DEFAULT_API;
-
-		const [remote, setRemote] = useState<Partial<EmbedConfig>>({});
-		const [ready, setReady] = useState<boolean>(false);
-
-		// `chat.ready` once the remote config has resolved.
-		const readyEmittedRef = useRef(false);
+		// WebMCP and the agent beacon, as `init()` starts them. The overlay
+		// renders in the page, where the imported `styles.css` applies.
+		// biome-ignore lint/correctness/useExhaustiveDependencies: restart only when what the services read changes
 		useEffect(() => {
-			if (ready && !readyEmittedRef.current) {
-				readyEmittedRef.current = true;
-				widgetEvents.emit({ name: "chat.ready" });
-			}
-		}, [ready, widgetEvents]);
+			const services = startEmbedServices(config, { webMcpShadow: false });
+			return () => services.destroy();
+		}, [
+			config.api,
+			config.token,
+			config.channelId,
+			config.mcpServerUrl,
+			config.webmcp?.enabled,
+			config.agentBeacon,
+		]);
 
-		// Top-of-funnel signal, fired once the channel's `/config` resolves so
-		// the event carries the channel's source. Guarded once per page inside
-		// `firePageView`; skippable via `overrides.disablePageView` on surfaces
-		// where a landing event is noise.
-		const disablePageView = overrides?.disablePageView;
+		// `data-css`: the script loads it into its shadow root after its own
+		// styles. Here it goes at the end of `<head>`, after `styles.css`.
 		useEffect(() => {
-			if (!token) {
-				setReady(true);
+			const link = createCustomCssLink(config.css);
+			if (!link) {
 				return;
 			}
-			// Host-supplied `channelId` prop wins over the server-resolved one,
-			// matching the `resolveConfig` merge order; a token-only mount falls
-			// back to the channel `/config` resolves from the bearer token so
-			// ingest can attribute the event.
-			const pageView = (remote: Partial<EmbedConfig>) => {
-				if (disablePageView) {
-					return;
-				}
-				void firePageView({
-					api: resolvedApi,
-					token,
-					channelId: channelId ?? remote.channelId,
-					mode: "inline",
-					source: remote.source,
-				});
-			};
-			const cached = loadCachedConfig(resolvedApi, token, channelId);
-			if (cached) {
-				setRemote(cached);
-				markConfigSource("cache");
-				setTimingMetadata(cached.metadata);
-				setReady(true);
-				pageView(cached);
+			document.head.appendChild(link);
+			return () => link.remove();
+		}, [config.css]);
+
+		// Body-level, click-through overlay for the panel and the floating
+		// bar: the host `embed.ts` builds for them. Created after mount, so a
+		// server render never touches `document`.
+		const needsOverlay = mode === "composer" || mode === "floating";
+		const [overlay, setOverlay] = useState<HTMLElement | null>(null);
+		useEffect(() => {
+			if (!needsOverlay) {
+				return;
 			}
-			const controller = new AbortController();
-			const safety = setTimeout(() => {
-				markConfigSource("timeout");
-				setReady(true);
-			}, READINESS_TIMEOUT_MS);
-			void fetchRemoteConfig(resolvedApi, token, controller.signal, channelId)
-				.then((r) => {
-					if (controller.signal.aborted) {
-						return;
-					}
-					if (Object.keys(r).length > 0) {
-						saveCachedConfig(resolvedApi, token, channelId, r);
-						setRemote(r);
-					}
-					markConfigSource("remote");
-					setReady(true);
-					pageView(r);
-				})
-				.catch((err) => {
-					console.error("[Waniwani] Remote config fetch failed:", err);
-					setReady(true);
-				})
-				.finally(() => clearTimeout(safety));
+			const node = document.createElement("div");
+			node.setAttribute("data-waniwani-overlay", "");
+			node.style.cssText =
+				"position:fixed;inset:0;z-index:2147483000;pointer-events:none;";
+			document.body.appendChild(node);
+			setOverlay(node);
 			return () => {
-				controller.abort();
-				clearTimeout(safety);
+				node.remove();
+				setOverlay(null);
 			};
-		}, [resolvedApi, token, channelId, disablePageView]);
+		}, [needsOverlay]);
 
-		const config = useMemo(
-			() => resolveConfig(programmatic, remote, undefined),
-			[programmatic, remote],
-		);
-
-		// The page and channel rungs for this URL; ids ride along for click
-		// attribution. Memoized inside the hook — the pill row keys an effect
-		// on this object's identity.
-		const suggestions = useSuggestions(config);
-
-		// Record every suggestion click and every rendered pill set server-side,
-		// attributed to the authored prompts involved. Same signal the script
-		// embeds record, so a React host is not a blind spot in the funnel.
-		useSuggestionIngest({
-			widgetEvents,
-			api: config.api ?? resolvedApi,
-			token: config.token ?? token,
-			channelId: config.channelId ?? channelId,
-			source: config.source,
-			mode: "inline",
-			pagePrompts: suggestions.page,
-			getSessionId: () => innerRef.current?.sessionId,
+		// The wrapper plays the script's `[data-waniwani-embed]` container:
+		// same sizing, card shape, chrome and appearance bridge.
+		const containerRef = useRef<HTMLDivElement>(null);
+		useIsomorphicLayoutEffect(() => {
+			const el = containerRef.current;
+			if (!el) {
+				return;
+			}
+			if (mode === "inline") {
+				prepareInlineContainer(el, config);
+			} else if (mode === "composer") {
+				prepareComposerContainer(el, config);
+			}
 		});
 
-		// Host-page tracking client: same public token and channel as the chat,
-		// session id attached live once the first exchange assigns one.
+		// Per-URL gating collapses the container, as `embed.ts` does.
+		const [visible, setVisible] = useState(true);
+
+		const inlineRef = useRef<InlineChatHandle>(null);
+		const composerRef = useRef<ComposerChatHandle>(null);
+		const floatingRef = useRef<FloatingChatHandle>(null);
+		const surface = (): SurfaceHandle | null =>
+			composerRef.current ??
+			floatingRef.current ??
+			inlineSurface(inlineRef.current);
+
+		// Host-page tracking, as `init()` builds it.
+		const trackClientRef = useRef<FrontendTrackingClient | null>(null);
+		// biome-ignore lint/correctness/useExhaustiveDependencies: `surface` only reads refs
 		useEffect(() => {
-			if (!token) {
-				return;
-			}
-			const client = createChatTrackClient({
-				api: resolvedApi,
-				token,
-				// Host-supplied `channelId` prop wins; a token-only mount reads the
-				// server-resolved channel from the cached `/config`, same as
-				// `getSource` below.
-				channelId: () =>
-					channelId ??
-					loadCachedConfig(resolvedApi, token, channelId)?.channelId,
-				getSource: () =>
-					loadCachedConfig(resolvedApi, token, channelId)?.source ?? undefined,
-				getSessionId: () => innerRef.current?.sessionId,
-			});
+			const client = createEmbedTrackClient(
+				{ api: config.api, token: config.token, channelId },
+				() => surface()?.getSessionId(),
+				"no public token configured",
+			);
 			trackClientRef.current = client;
 			return () => {
 				trackClientRef.current = null;
 				void client.shutdown();
 			};
-		}, [resolvedApi, token, channelId]);
+		}, [config.api, config.token, channelId]);
 
+		// biome-ignore lint/correctness/useExhaustiveDependencies: every member reads refs
 		useImperativeHandle(ref, (): ChatHandle => {
 			const trackClient = (): FrontendTrackingClient =>
 				trackClientRef.current ??
@@ -459,88 +373,99 @@ export const WaniwaniChat = forwardRef<ChatHandle, WaniwaniChatProps>(
 				},
 			);
 			return {
-				sendMessage: (text) => innerRef.current?.sendMessage(text),
+				open: () => surface()?.open(),
+				close: () => surface()?.close(),
+				toggle: () => surface()?.toggle(),
+				sendMessage: (text) => surface()?.sendMessage(text),
 				sendMessageAndWait: (text) =>
-					innerRef.current
-						? innerRef.current.sendMessageAndWait(text)
-						: Promise.resolve(undefined),
-				reset: () => innerRef.current?.reset(),
-				restart: () => innerRef.current?.restart(),
+					surface()?.sendMessageAndWait(text) ?? Promise.resolve(undefined),
+				reset: () => surface()?.reset(),
+				restart: () => surface()?.restart(),
 				copyConversation: async () =>
-					(await innerRef.current?.copyConversation()) ?? false,
-				focus: () => innerRef.current?.focus(),
+					(await surface()?.copyConversation()) ?? false,
+				focus: () => surface()?.focus(),
 				get messages() {
-					return innerRef.current?.messages ?? [];
+					return surface()?.getMessages() ?? [];
 				},
 				get sessionId() {
-					return innerRef.current?.sessionId;
+					return surface()?.getSessionId();
 				},
 				track,
 				identify: (userId, traits) => trackClient().identify(userId, traits),
+				setVisitorId: (id) => setVisitorId(id),
+				getVisitorId: () => getOrCreateVisitorId(),
 			};
 		}, []);
 
-		// Per-URL gating. When the channel's `visibility` rules hide this path,
-		// render nothing (no leftover box) — correct for a `<WaniwaniChat>` placed
-		// in a shared layout. Held until `ready` so a hidden page never flashes;
-		// re-evaluates on SPA route changes.
-		const visible = useVisibilityGate(config.visibility, ready);
-
-		useBootTiming({
-			api: config.api ?? resolvedApi,
-			token: config.token ?? token,
-			channelId: config.channelId ?? channelId,
-			mode: "inline",
-			paintMark: "chatVisible",
-			painted: ready && visible,
-		});
-
-		// `mode` tags every chat request with the embed surface so server-logged
-		// chat events carry it in `properties.mode`, matching `page.viewed`.
-		// `WaniwaniChat` is always an in-page mount, so it reports "inline".
-		const body: Record<string, unknown> = { mode: "inline" };
-		if (config.mcpServerUrl) {
-			body.mcpServerUrl = config.mcpServerUrl;
-		}
-		if (config.channelId) {
-			body.channelId = config.channelId;
-		}
-
-		if (!visible) {
+		if (mode === "off") {
 			return null;
 		}
 
-		return (
-			<WidgetEventsProvider value={widgetEvents}>
-				<ChatEmbed
-					ref={innerRef}
-					api={config.api ?? DEFAULT_API}
-					headers={{ Authorization: `Bearer ${config.token}` }}
-					visitorId={visitorId}
-					skipRemoteConfig
-					body={body}
-					appearance={config.appearance}
-					classNames={overrides?.classNames}
-					title={config.title}
-					hideHeader={config.hideHeader}
-					headerActions={overrides?.headerActions}
-					welcomeMessage={config.welcomeMessage}
-					welcome={overrides?.welcome}
-					placeholder={config.placeholder}
-					suggestions={suggestions}
-					enableThreadHistory={config.enableThreadHistory}
-					showToolCalls={config.showToolCalls}
-					toolLabels={config.toolLabels}
-					disclaimer={config.disclaimer}
-					hidePoweredBy={config.hidePoweredBy}
-					documentUpload={config.documentUpload}
-					allowAttachments={overrides?.allowAttachments}
-					locale={config.locale}
-					messages={overrides?.messages}
+		if (mode === "floating") {
+			return overlay
+				? createPortal(
+						<FloatingChat
+							ref={floatingRef}
+							config={config}
+							programmatic={programmatic}
+						/>,
+						overlay,
+					)
+				: null;
+		}
+
+		const containerStyle = visible ? undefined : { display: "none" };
+
+		if (mode === "composer") {
+			return (
+				<div
+					ref={containerRef}
+					{...{ [CONTAINER_ATTR]: "composer" }}
 					className={className}
-					initializing={!ready}
+					style={containerStyle}
+				>
+					{overlay && (
+						<ComposerChat
+							ref={composerRef}
+							config={config}
+							programmatic={programmatic}
+							panelContainer={overlay}
+							onVisibilityChange={setVisible}
+						/>
+					)}
+				</div>
+			);
+		}
+
+		return (
+			<div
+				ref={containerRef}
+				{...{ [CONTAINER_ATTR]: "inline" }}
+				// The script's host element inside its container: a flex column
+				// that fills it, so the chat root fills the container.
+				style={{
+					display: visible ? "flex" : "none",
+					flexDirection: "column",
+					width: "100%",
+					minHeight: 0,
+				}}
+			>
+				<InlineChat
+					ref={inlineRef}
+					config={config}
+					programmatic={programmatic}
+					onVisibilityChange={setVisible}
+					chatProps={defined({
+						className,
+						classNames: overrides?.classNames,
+						headerActions: overrides?.headerActions,
+						welcome: overrides?.welcome,
+						// A React `welcome` is the card screen it always was.
+						welcomeVariant: overrides?.welcome ? "cards" : undefined,
+						allowAttachments: overrides?.allowAttachments,
+					})}
 				/>
-			</WidgetEventsProvider>
+			</div>
 		);
 	},
 );

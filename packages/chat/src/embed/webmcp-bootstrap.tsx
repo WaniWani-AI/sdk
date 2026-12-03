@@ -166,7 +166,18 @@ export type WebMcpHandle = {
  * `modelContext`, when the page has switched the surface off, or when there is
  * no token. None of those are errors.
  */
-export function startWebMcp(config: EmbedConfig): WebMcpHandle | null {
+export function startWebMcp(
+	config: EmbedConfig,
+	options: {
+		/**
+		 * Render the overlay in its own shadow root with the inlined stylesheet
+		 * (the script). `false` renders it in the page, where the host's
+		 * imported `styles.css` applies (`WaniwaniChat`, whose bundle carries
+		 * no inlined stylesheet).
+		 */
+		shadow?: boolean;
+	} = {},
+): WebMcpHandle | null {
 	// First and synchronous. Every visit that is not a browsing agent stops
 	// here, having done one property read and no network.
 	if (!supportsWebMcp()) {
@@ -187,13 +198,17 @@ export function startWebMcp(config: EmbedConfig): WebMcpHandle | null {
 	// and would otherwise paint over a widget at the same z-index.
 	host.style.cssText = "position:relative;z-index:2147483001;";
 	document.body.appendChild(host);
-	const shadow = host.attachShadow({ mode: "open" });
-	// Its own copy of the stylesheet. The overlay is a sibling of the chat, not a
-	// child, so it inherits nothing from the chat's root — and it has to render
-	// correctly on a page where the chat never mounted at all.
-	injectEmbedCss(shadow);
 	const container = document.createElement("div");
-	shadow.appendChild(container);
+	if (options.shadow === false) {
+		host.appendChild(container);
+	} else {
+		const shadow = host.attachShadow({ mode: "open" });
+		// Its own copy of the stylesheet. The overlay is a sibling of the chat,
+		// not a child, so it inherits nothing from the chat's root — and it has
+		// to render correctly on a page where the chat never mounted at all.
+		injectEmbedCss(shadow);
+		shadow.appendChild(container);
+	}
 
 	// After the host exists, so a DOM failure never leaves tools registered
 	// with no owner, and before the render, so the listing is on the wire

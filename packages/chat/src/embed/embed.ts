@@ -13,30 +13,27 @@ import type { TrackFn, TrackInput } from "@waniwani/core/tracking/@types";
 import type { UIMessage } from "ai";
 import React from "react";
 import ReactDOM from "react-dom/client";
-import {
-	createChatTrackClient,
-	createNoopChatTrackClient,
-} from "../lib/chat-track";
+import { createNoopChatTrackClient } from "../lib/chat-track";
 import {
 	applyVisitorId,
 	getOrCreateVisitorId,
 	setVisitorId,
 } from "../lib/visitor-context";
-import { startAgentBeacon } from "./agent-beacon";
 import { ComposerChat, type ComposerChatHandle } from "./composer-chat";
 import type { EmbedConfig } from "./config";
+import { findScriptTag, parseConfigFromScript, resolveConfig } from "./config";
 import {
-	DEFAULT_EMBED_HEIGHT,
-	findScriptTag,
-	parseConfigFromScript,
-	resolveConfig,
-} from "./config";
-import { injectEmbedCss } from "./embed-css";
+	AUTO_MARKER_ATTR,
+	createCustomCssLink,
+	prepareComposerContainer,
+	prepareInlineContainer,
+} from "./container";
+import { CHAT_CHROME_RESET, injectEmbedCss } from "./embed-css";
 import { FloatingChat, type FloatingChatHandle } from "./floating-chat";
 import { InlineChat, type InlineChatHandle } from "./inline-chat";
 import { loadCachedConfig } from "./remote-config";
+import { createEmbedTrackClient, startEmbedServices } from "./services";
 import { isVisibleForPath } from "./visibility";
-import { startWebMcp, type WebMcpHandle } from "./webmcp-bootstrap";
 
 // Read while the bundle evaluates: later, `currentScript` is null or a host tag. Kept out of
 // `config.ts`, which the React bundle imports too.
@@ -172,96 +169,6 @@ let panelHostElement: HTMLElement | null = null;
 let containerResizeObserver: ResizeObserver | null = null;
 
 // ---------------------------------------------------------------------------
-// Container defaults — injected into the light DOM so customers can override
-// with normal CSS specificity.
-// ---------------------------------------------------------------------------
-
-const SIZING_STYLE_ID = "waniwani-chat-sizing";
-const STRUCTURAL_STYLE_ID = "waniwani-chat-defaults";
-const CHROME_STYLE_ID = "waniwani-chat-chrome";
-const AUTO_CARD_STYLE_ID = "waniwani-chat-auto-card";
-
-// Sizing default — always injected for inline embeds so a bare
-// `<div data-waniwani-embed>` (or the one we auto-create) is bounded out of
-// the box instead of growing with content. `:where()` keeps specificity at
-// 0, so *any* author rule wins: `[data-waniwani-embed]{height:400px}`,
-// `max-height`, a flex/grid track, or `height:auto` to go fully fluid.
-// `data-height` sets it explicitly via an inline style (see `mountInline`).
-const SIZING_DEFAULTS_CSS = `:where([data-waniwani-embed]){height:${DEFAULT_EMBED_HEIGHT}}`;
-
-// Card-shape defaults — applied only when a preset is chosen. Without one,
-// we touch nothing on the customer's container so they keep their own
-// shape. `:where()` keeps specificity at 0 so any normal customer selector
-// wins (e.g. `border-radius: 0` to opt out of the rounding).
-// No `background` here on purpose: the inner chat draws its own background
-// via `--ww-color-background`, which switches with the active preset
-// (light/dark/auto). Setting a light background here would show through
-// any rounded-corner gap in dark mode.
-const STRUCTURAL_DEFAULTS_CSS = `:where([data-waniwani-embed]){border-radius:var(--ww-radius,16px);overflow:hidden}`;
-
-// Chrome defaults (border, shadow). Always injected because the vars
-// default to no-op values — invisible until the customer passes
-// `appearance.variables.borderWidth` / `boxShadow` (bridged onto the
-// container by `applyContainerAppearance`) or sets `--ww-*` themselves.
-// Lives on the container (not the chat root) because the container's
-// `overflow:hidden` would clip a shadow drawn inside.
-const CONTAINER_CHROME_CSS = `:where([data-waniwani-embed]){border-style:solid;border-width:var(--ww-border-width,0);border-color:var(--ww-border,transparent);box-shadow:var(--ww-shadow,none)}`;
-
-// Card defaults for the container *we* auto-create (marked `data-waniwani-auto`).
-// When the customer placed their own `[data-waniwani-embed]`, we respect their
-// layout — but a container we inject has no styling of its own, and a bare
-// block div would stretch full-width. So we present it as a centered, rounded
-// card with a subtle border + shadow. Injected after `CONTAINER_CHROME_CSS`
-// so its (equal-specificity) `:where()` border/shadow win, while still using
-// the same `--ww-*` vars so customer `appearance.variables` override them.
-// `:where()` => any author rule targeting `[data-waniwani-embed]` still wins.
-const AUTO_CARD_CSS = `:where([data-waniwani-embed][data-waniwani-auto]){width:100%;max-width:28rem;margin-inline:auto;border-radius:var(--ww-radius,16px);overflow:hidden;border-style:solid;border-width:var(--ww-border-width,1px);border-color:var(--ww-border,rgba(0,0,0,0.1));box-shadow:var(--ww-shadow,0 10px 30px rgba(0,0,0,0.08))}`;
-
-// Card defaults for a container we auto-create in `composer` mode. The
-// composer draws its own border, radius and shadow, so this only bounds and
-// centers the block — no chrome of its own to double up, and no height (the
-// composer is content-sized).
-const COMPOSER_AUTO_STYLE_ID = "waniwani-chat-composer-auto";
-const COMPOSER_AUTO_CSS = `:where([data-waniwani-embed][data-waniwani-auto]){width:100%;max-width:40rem;margin-inline:auto}`;
-
-function ensureStyle(id: string, css: string): void {
-	if (typeof document === "undefined" || document.getElementById(id)) {
-		return;
-	}
-	const style = document.createElement("style");
-	style.id = id;
-	style.textContent = css;
-	document.head.appendChild(style);
-}
-
-// Mirror the container-level appearance vars onto the customer's container
-// element. The chat root inside a shadow root can't push CSS vars back up to
-// light DOM, so border, radius and shadow live on the container itself. Only the few
-// vars that actually affect the container are bridged — colors etc. stay
-// scoped to the chat root.
-function applyContainerAppearance(
-	container: Element,
-	config: EmbedConfig,
-): void {
-	const vars = config.appearance?.variables;
-	if (!vars || !(container instanceof HTMLElement)) {
-		return;
-	}
-	if (typeof vars.borderWidth === "number") {
-		container.style.setProperty("--ww-border-width", `${vars.borderWidth}px`);
-	}
-	if (typeof vars.borderRadius === "number") {
-		container.style.setProperty("--ww-radius", `${vars.borderRadius}px`);
-	}
-	if (vars.borderColor) {
-		container.style.setProperty("--ww-border", vars.borderColor);
-	}
-	if (vars.boxShadow) {
-		container.style.setProperty("--ww-shadow", vars.boxShadow);
-	}
-}
-
-// ---------------------------------------------------------------------------
 // Shadow-root CSS injection
 // ---------------------------------------------------------------------------
 
@@ -287,26 +194,12 @@ function injectStyles(shadowRoot: ShadowRoot, config: EmbedConfig): void {
 	//     `rounded-lg` won over the React path's `rounded-2xl`). A `data-css`
 	//     stylesheet is appended after this reset, so it still overrides it.
 	const chromeReset = document.createElement("style");
-	chromeReset.textContent =
-		"[data-waniwani-chat]{border-width:0;border-radius:0;box-shadow:none;--ww-input-radius:0.5rem}";
+	chromeReset.textContent = CHAT_CHROME_RESET;
 	shadowRoot.appendChild(chromeReset);
 
-	if (config.css) {
-		try {
-			const cssUrl = new URL(config.css, window.location.href);
-			if (cssUrl.protocol === "https:" || cssUrl.protocol === "http:") {
-				const link = document.createElement("link");
-				link.rel = "stylesheet";
-				link.href = cssUrl.href;
-				shadowRoot.appendChild(link);
-			} else {
-				console.warn(
-					"[Waniwani] Custom CSS URL must use http or https protocol.",
-				);
-			}
-		} catch {
-			console.warn("[Waniwani] Invalid custom CSS URL:", config.css);
-		}
+	const link = createCustomCssLink(config.css);
+	if (link) {
+		shadowRoot.appendChild(link);
 	}
 }
 
@@ -315,10 +208,6 @@ function injectStyles(shadowRoot: ShadowRoot, config: EmbedConfig): void {
 // ---------------------------------------------------------------------------
 
 const INLINE_MARKER_ATTR = "data-waniwani-embed";
-// Marks a container we created (vs. one the customer placed). Drives the
-// centered-card defaults so an auto-injected container doesn't render as a
-// bare full-width block.
-const AUTO_MARKER_ATTR = "data-waniwani-auto";
 
 // Find the inline mount target, creating one if the page has none. A bare
 // snippet (just the `<script>` tag, no markup) then works out of the box:
@@ -342,12 +231,6 @@ function ensureInlineContainer(scriptEl: HTMLScriptElement | null): Element {
 		document.body.appendChild(container);
 	}
 	return container;
-}
-
-// Normalize a `data-height` value: a bare number is treated as pixels,
-// any other CSS length (`"80vh"`, `"600px"`, …) is passed through.
-function normalizeHeight(value: string): string {
-	return /^\d+$/.test(value.trim()) ? `${value.trim()}px` : value.trim();
 }
 
 function mountInline(
@@ -383,30 +266,9 @@ function mountInline(
 	//      parent's bound, the parent's content-box shrinks to fit, and
 	//      mirroring that would lock the host at its current size.
 
-	// A default height so the embed is bounded out of the box (see
-	// `SIZING_DEFAULTS_CSS`). `:where()` => any author CSS wins; `data-height`
-	// sets it explicitly via an inline style, which beats the `:where()`
-	// default without `!important`.
-	ensureStyle(SIZING_STYLE_ID, SIZING_DEFAULTS_CSS);
-	if (config.height && container instanceof HTMLElement) {
-		container.style.height = normalizeHeight(config.height);
-	}
-
-	// Card shape (`border-radius`, `overflow`) is opt-in via `data-theme` /
-	// `appearance.theme`. Without a preset, we leave the container's shape
-	// alone. When opted in, the rule is wrapped in `:where()` so any customer
-	// override on `[data-waniwani-embed]` still wins.
-	if (config.appearance?.theme) {
-		ensureStyle(STRUCTURAL_STYLE_ID, STRUCTURAL_DEFAULTS_CSS);
-	}
-	ensureStyle(CHROME_STYLE_ID, CONTAINER_CHROME_CSS);
-	// A container we created presents as a centered rounded card. Injected
-	// after the chrome rule so its border/shadow defaults win (both `:where()`,
-	// equal specificity → source order decides).
-	if (container.hasAttribute(AUTO_MARKER_ATTR)) {
-		ensureStyle(AUTO_CARD_STYLE_ID, AUTO_CARD_CSS);
-	}
-	applyContainerAppearance(container, config);
+	// Sizing, card shape, chrome and the appearance bridge. Shared with
+	// `WaniwaniChat`, whose wrapper plays this container's part.
+	prepareInlineContainer(container, config);
 
 	hostElement = document.createElement("div");
 	hostElement.id = "waniwani-chat-embed";
@@ -664,10 +526,7 @@ function mountComposer(
 	// read as a box inside a box. `applyContainerAppearance` still runs so
 	// `appearance.variables.boxShadow` / `borderColor` reach the composer: CSS
 	// custom properties inherit into the shadow root through the composed tree.
-	if (container.hasAttribute(AUTO_MARKER_ATTR)) {
-		ensureStyle(COMPOSER_AUTO_STYLE_ID, COMPOSER_AUTO_CSS);
-	}
-	applyContainerAppearance(container, config);
+	prepareComposerContainer(container, config);
 
 	hostElement = document.createElement("div");
 	hostElement.id = "waniwani-chat-embed";
@@ -796,29 +655,9 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 	// `WaniWani.chat.setVisitorId()`.
 	applyVisitorId(config.visitorId);
 
-	// The site's own tools, published to a browsing agent standing on the page.
-	// Started before the chat mounts so the listing is on the wire first.
-	// Independent of the chat: it mounts its own root, and a widget step reaches
-	// the visitor whether the panel is open or not. Returns null on every browser
-	// without `modelContext`, which is nearly all of them.
-	let webmcp: WebMcpHandle | null = null;
-	try {
-		webmcp = startWebMcp(config);
-	} catch (error) {
-		console.error("[Waniwani] WebMCP setup failed", error);
-	}
-
-	let beacon: { stop: () => void } | null = null;
-	if (config.agentBeacon === true && config.token) {
-		try {
-			beacon = startAgentBeacon({
-				api: config.api ?? "",
-				token: config.token,
-			});
-		} catch (error) {
-			console.error("[Waniwani] Agent beacon setup failed", error);
-		}
-	}
+	// WebMCP and the agent beacon, started before the chat mounts so the tool
+	// listing is on the wire first. Shared with `WaniwaniChat`.
+	const services = startEmbedServices(config);
 
 	let mounted: MountedEmbed;
 	if (config.mode === "off") {
@@ -831,28 +670,11 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 		mounted = mountInline(config, options, scriptConfig, scriptEl);
 	}
 
-	// Host-page tracking rides on the same public token and channel the chat
-	// itself uses; the session id attaches live once the first exchange
-	// assigns one.
-	const api = config.api ?? "";
-	const trackClient = config.token
-		? createChatTrackClient({
-				api,
-				token: config.token,
-				// Host-supplied channel wins; a token-only embed reads the
-				// server-resolved channel from the cached `/config`, same as
-				// `getSource` below.
-				channelId: () =>
-					config.channelId ??
-					loadCachedConfig(api, config.token, config.channelId)?.channelId,
-				getSource: () =>
-					loadCachedConfig(api, config.token, config.channelId)?.source ??
-					undefined,
-				getSessionId: () => mounted.getSessionId(),
-			})
-		: createNoopChatTrackClient(
-				"no public token configured (set data-token or pass token to init())",
-			);
+	const trackClient = createEmbedTrackClient(
+		config,
+		() => mounted.getSessionId(),
+		"no public token configured (set data-token or pass token to init())",
+	);
 
 	currentInstance = {
 		...mounted,
@@ -862,8 +684,7 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 		getVisitorId: () => getOrCreateVisitorId(),
 		destroy: () => {
 			void trackClient.shutdown();
-			webmcp?.destroy();
-			beacon?.stop();
+			services.destroy();
 			mounted.destroy();
 		},
 	};

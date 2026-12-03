@@ -5,7 +5,7 @@
 // `maxSteps` are inference-time concerns and stay server-side.
 // ============================================================================
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DocumentUploadConfig } from "../@types";
 import { buildApiUrl } from "../lib/api-url";
 import { debugLog } from "../lib/debug";
@@ -372,12 +372,31 @@ export function useRemoteEmbedConfig(
 	// the `useEffect` below, which runs immediately after hydration; a hit
 	// flips state before the browser paints, so repeat visits still feel
 	// instant.
-	const [config, setConfig] = useState<EmbedConfig>(initialConfig);
+	const [remote, setRemote] = useState<Partial<EmbedConfig> | null>(null);
 	const [ready, setReady] = useState<boolean>(false);
 
-	// Re-fetching on `programmatic` identity changes would be churn; the
-	// caller owns its lifetime — if props change meaningfully they should
-	// re-init the widget.
+	// The merge is derived on render rather than stored, so a caller that
+	// passes new `programmatic` values after mount (`<WaniwaniChat overrides>`
+	// re-rendered with a new title, say) sees them applied over the remote
+	// config it already has. `embed.ts` passes a stable object, so for the
+	// script tag this resolves exactly once per remote response.
+	const config = useMemo(() => {
+		if (!remote) {
+			return initialConfig;
+		}
+		try {
+			return resolveConfig(programmatic, remote, scriptConfig);
+		} catch (err) {
+			// `resolveConfig` throws if token is missing. Shouldn't happen here
+			// (the initial resolve already validated it), but keep the initial
+			// config rather than break the render.
+			console.error("[Waniwani] Failed to apply remote config:", err);
+			return initialConfig;
+		}
+	}, [initialConfig, programmatic, remote, scriptConfig]);
+
+	// Re-fetching on `programmatic` identity changes would be churn: the
+	// fetch depends only on where the config lives.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: fetch once per api+token
 	useEffect(() => {
 		const api = initialConfig.api;
@@ -410,20 +429,15 @@ export function useRemoteEmbedConfig(
 		};
 		const cached = loadCachedConfig(api, token, channelId);
 		if (cached) {
-			try {
-				const resolved = resolveConfig(programmatic, cached, scriptConfig);
-				setConfig(resolved);
-				markConfigSource("cache");
-				setTimingMetadata(cached.metadata);
-				setReady(true);
-				debugLog("config resolved (sessionStorage cache)", {
-					config: resolved,
-					visibility: resolved.visibility,
-				});
-				pageView(cached);
-			} catch {
-				// Fall through to the fetch path.
-			}
+			setRemote(cached);
+			markConfigSource("cache");
+			setTimingMetadata(cached.metadata);
+			setReady(true);
+			debugLog("config resolved (sessionStorage cache)", {
+				remote: cached,
+				visibility: cached.visibility,
+			});
+			pageView(cached);
 		}
 		const controller = new AbortController();
 		const safety = setTimeout(() => {
@@ -438,19 +452,7 @@ export function useRemoteEmbedConfig(
 				debugLog("remote /config response", remote);
 				if (Object.keys(remote).length > 0) {
 					saveCachedConfig(api, token, channelId, remote);
-					try {
-						const resolved = resolveConfig(programmatic, remote, scriptConfig);
-						setConfig(resolved);
-						debugLog("config resolved (remote)", {
-							config: resolved,
-							visibility: resolved.visibility,
-						});
-					} catch (err) {
-						// `resolveConfig` throws if token is missing. Shouldn't happen
-						// here (initial resolve already validated), but swallow so a
-						// late failure doesn't become an unhandled rejection.
-						console.error("[Waniwani] Failed to apply remote config:", err);
-					}
+					setRemote(remote);
 				}
 				markConfigSource("remote");
 				setReady(true);
