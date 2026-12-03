@@ -50,6 +50,7 @@ import { useRemoteEmbedConfig } from "./remote-config";
 import { type EmbedMessages, useEmbedMessages } from "./use-messages-url";
 import { useMobileSheet } from "./use-mobile-sheet";
 import { useNearPageBottom } from "./use-near-page-bottom";
+import { useOutsideDismiss } from "./use-outside-dismiss";
 import { usePanelHistory } from "./use-panel-history";
 import { usePanelLayout } from "./use-panel-layout";
 import { usePanelState } from "./use-panel-state";
@@ -565,6 +566,8 @@ const FloatingChatInner = forwardRef<FloatingChatHandle, InnerProps>(
 		const dockShown = appeared && !(nearBottom && composerText.length === 0);
 
 		const panelState = usePanelState(phase === "open", panelRef);
+		// A press anywhere outside the open panel closes it, in both layouts.
+		useOutsideDismiss(visible && phase === "open", panelRef, collapse);
 		// Through the close animation too, so the sheet keeps its size above
 		// the keyboard until it is gone.
 		useMobileSheet(narrow && visible && panelState !== "hidden", panelRef);

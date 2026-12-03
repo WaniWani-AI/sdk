@@ -1,4 +1,10 @@
-@import "tailwindcss" prefix(ww);
+/* `tailwindcss` minus its global preflight: the base layer is the same reset
+   scoped to the widget (scripts/scoped-preflight.ts), so a React app that
+   imports this file keeps its own page styles, as a page with embed.js does. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(ww);
+@import "./preflight-scoped.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(ww);
 @source "../../node_modules/streamdown/dist/*.js";
 
 @keyframes ww-fade-in {

@@ -464,3 +464,100 @@ describe("same container and services as init()", () => {
 		expect(getOrCreateVisitorId()).toBe("amp-1");
 	});
 });
+
+describe("a press outside the open panel closes it", () => {
+	const panelState = () =>
+		document
+			.querySelector('[data-waniwani-overlay] [data-waniwani-floating="panel"]')
+			?.getAttribute("data-state");
+
+	function press(target: EventTarget) {
+		target.dispatchEvent(
+			new win.PointerEvent("pointerdown", {
+				bubbles: true,
+				composed: true,
+			}) as never,
+		);
+	}
+
+	for (const mode of ["composer", "floating"] as const) {
+		for (const panelLayout of ["sidebar", "modal"] as const) {
+			test(`${mode}, ${panelLayout}`, async () => {
+				const ref = createRef<ChatHandle>();
+				await mount(
+					createElement(WaniwaniChat, {
+						ref,
+						token: "wwp_test",
+						overrides: { ...BASE, mode, panelLayout, appearDelay: 0 },
+					}),
+				);
+				await act(async () => {
+					ref.current?.open?.();
+				});
+				await act(async () => {
+					await wait(30);
+				});
+				expect(panelState()).not.toBe("hidden");
+
+				// Inside the panel: stays open.
+				const panel = document.querySelector<HTMLElement>(
+					'[data-waniwani-overlay] [data-waniwani-floating="panel"]',
+				);
+				await act(async () => {
+					press(panel?.querySelector(".ww-root") ?? (panel as HTMLElement));
+				});
+				await act(async () => {
+					await wait(30);
+				});
+				expect(panelState()).not.toBe("hidden");
+
+				// On the host page: closes.
+				await act(async () => {
+					press(document.body);
+				});
+				await act(async () => {
+					await wait(400);
+				});
+				expect(panelState()).toBe("hidden");
+			});
+		}
+	}
+
+	test("the same component the script mounts closes too", async () => {
+		const options: Overrides = {
+			...BASE,
+			mode: "composer",
+			panelLayout: "sidebar",
+		};
+		const { config, programmatic } = scriptConfig(options);
+		const panelContainer = freshNode();
+		const ref =
+			createRef<import("../../embed/composer-chat").ComposerChatHandle>();
+		await mount(
+			createElement(ComposerChat, {
+				ref,
+				config,
+				programmatic,
+				panelContainer,
+			}),
+		);
+		const state = () =>
+			panelContainer
+				.querySelector('[data-waniwani-floating="panel"]')
+				?.getAttribute("data-state");
+		await act(async () => {
+			ref.current?.open();
+		});
+		await act(async () => {
+			await wait(30);
+		});
+		expect(state()).not.toBe("hidden");
+		await act(async () => {
+			press(document.body);
+		});
+		await act(async () => {
+			await wait(400);
+		});
+		expect(state()).toBe("hidden");
+	});
+});

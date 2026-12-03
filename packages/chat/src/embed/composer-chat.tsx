@@ -58,6 +58,7 @@ import { useRemoteEmbedConfig } from "./remote-config";
 import { useInViewOnce } from "./use-in-view-once";
 import { type EmbedMessages, useEmbedMessages } from "./use-messages-url";
 import { useMobileSheet } from "./use-mobile-sheet";
+import { useOutsideDismiss } from "./use-outside-dismiss";
 import { usePanelLayout } from "./use-panel-layout";
 import { usePanelState } from "./use-panel-state";
 import { useVisibilityGate } from "./use-pathname";
@@ -524,6 +525,9 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 		);
 
 		const panelState = usePanelState(visible && open, panelRef);
+		// A press anywhere outside the open panel closes it, in both layouts,
+		// the in-page composer included (it is inert while the panel is open).
+		useOutsideDismiss(visible && open, panelRef, () => setOpen(false));
 		// Through the close animation too, so the sheet keeps its size above
 		// the keyboard until it is gone.
 		useMobileSheet(narrow && visible && panelState !== "hidden", panelRef);
