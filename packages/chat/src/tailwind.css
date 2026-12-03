@@ -410,6 +410,36 @@
 	border-radius: var(--ww-radius, 0);
 }
 
+/* `WaniwaniChat` renders in the page, where `embed.js` renders in a shadow
+   root. These two rules give its wrapper (`[data-waniwani-container]`) and its
+   body-level overlay (`[data-waniwani-overlay]`) what `embed.ts` puts in each
+   shadow root, so both render the same chat:
+   - the `:host` text reset, so inherited page text styles stop at the
+     wrapper (same list as `HOST_TEXT_RESET` in `embed/embed-css.ts`);
+   - the chrome reset: the container draws border, radius and shadow, so the
+     chat root inside draws none, and the input radius the script has always
+     rendered.
+   Specificity matches the script's rules, so a stylesheet loaded after this
+   one overrides them, as a `data-css` file does. */
+:where([data-waniwani-container], [data-waniwani-overlay]) {
+	font-weight: 400;
+	font-style: normal;
+	font-variant: normal;
+	letter-spacing: normal;
+	word-spacing: normal;
+	text-transform: none;
+	text-indent: 0;
+	text-align: start;
+	text-shadow: none;
+}
+
+:where([data-waniwani-container], [data-waniwani-overlay]) [data-waniwani-chat] {
+	border-width: 0;
+	border-radius: 0;
+	box-shadow: none;
+	--ww-input-radius: 0.5rem;
+}
+
 /* Layered so the utilities a React consumer passes through `classNames` win,
    while a client's unlayered `data-css` rule still beats them both. */
 @layer components {

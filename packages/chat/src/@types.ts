@@ -466,7 +466,7 @@ export interface ChatEmbedProps
 	/**
 	 * @internal
 	 * The script embed surface hosting the chat, rendered as `data-mode` on
-	 * `.ww-root`. Set by the IIFE embed; unset on the React path.
+	 * `.ww-root`. Set by the script embed and by `WaniwaniChat`.
 	 */
 	mode?: "inline" | "floating" | "composer";
 	/**
@@ -543,6 +543,22 @@ export interface ChatHandle {
 		userId: string,
 		traits?: Record<string, unknown>,
 	) => Promise<{ eventId: string }>;
+	/**
+	 * Open the chat panel (`composer` and `floating` mode; a no-op inline).
+	 * Same as `WaniWani.chat.open()`. Present on `WaniwaniChat` only.
+	 */
+	open?: () => void;
+	/** Close the chat panel. Same as `WaniWani.chat.close()`. `WaniwaniChat` only. */
+	close?: () => void;
+	/** Toggle the chat panel. Same as `WaniWani.chat.toggle()`. `WaniwaniChat` only. */
+	toggle?: () => void;
+	/**
+	 * Override the anonymous visitor id; returns the effective id. Same as
+	 * `WaniWani.chat.setVisitorId()`. `WaniwaniChat` only.
+	 */
+	setVisitorId?: (id: string) => string;
+	/** The visitor id the chat sends. Same as `WaniWani.chat.getVisitorId()`. */
+	getVisitorId?: () => string;
 }
 
 /** What the chat hands a transport factory. */

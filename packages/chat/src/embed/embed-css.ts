@@ -50,6 +50,16 @@ function isPlaceholder(value: string): boolean {
 export const HOST_TEXT_RESET =
 	":host{font-weight:400;font-style:normal;font-variant:normal;letter-spacing:normal;word-spacing:normal;text-transform:none;text-indent:0;text-align:start;text-shadow:none}";
 
+/**
+ * What a chat root inside an embed root draws itself: no border, radius or
+ * shadow (the container draws them), and the input radius the script has
+ * always rendered. Appended after the stylesheet in each shadow root;
+ * `styles.css` carries the same declarations for `WaniwaniChat`'s wrapper and
+ * overlay, and a test holds the two together.
+ */
+export const CHAT_CHROME_RESET =
+	"[data-waniwani-chat]{border-width:0;border-radius:0;box-shadow:none;--ww-input-radius:0.5rem}";
+
 export const TAILWIND_PROPERTIES_STYLE_ID = "waniwani-tw-properties";
 
 const PROPERTY_RULE = /@property\s+--[\w-]+\s*\{[^}]*\}/g;
