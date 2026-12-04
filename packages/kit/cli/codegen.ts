@@ -37,6 +37,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MANIFEST, PACKAGE_VERSION, PROJECT_DIR, RUNTIME_SRC } from "./manifest.js";
 import { compare, floorOf, installable } from "./peers.js";
 import type {
@@ -612,19 +613,39 @@ type Runtime = { server: string; index: string; web: string; vendored: boolean }
  * The project's tsconfig, with the changes the generated layout needs.
  * Everything else (target, strictness, JSX) stays what the project file says.
  */
-function generateTsconfig(): PackageManifest {
+export function generateTsconfig(layoutName: LayoutName, root: string): PackageManifest {
 	const base = readProjectJson("tsconfig.json");
+	const compilerOptions = base.compilerOptions as Record<string, unknown> | undefined;
 	return {
 		...base,
 		compilerOptions: {
-			...(base.compilerOptions as Record<string, unknown> | undefined),
+			...compilerOptions,
 			// Generated code is not the app author's to fix.
 			noUnusedLocals: false,
 			noUnusedParameters: false,
+			paths: {
+				...(compilerOptions?.paths as Record<string, string[]> | undefined),
+				// The module the Vite plugin aliases `skybridge/web` to, so widget code
+				// that imports it type-checks the way it bundles.
+				"skybridge/web": [compatibilityTypes(LAYOUTS[layoutName], root)],
+			},
 		},
 		include: ["src"],
 		exclude: ["node_modules", "dist", ".waniwani"],
 	};
+}
+
+/**
+ * Where `skybridge/web` resolves for TypeScript, relative to the project root:
+ * the vendored compatibility module in an ejected project, and the installed
+ * kit's own types in a build, found the way node finds the package.
+ */
+function compatibilityTypes(layout: Layout, root: string): string {
+	if (layout.vendored) return `./${layout.runtimeDir}/web/skybridge.ts`;
+	const web = fileURLToPath(import.meta.resolve("@waniwani/kit/web"));
+	const types = join(dirname(web), "web", "skybridge.d.ts");
+	const path = relative(root, types).replace(/\\/g, "/");
+	return path.startsWith(".") ? path : `./${path}`;
 }
 
 /**
@@ -909,7 +930,7 @@ export function generate(
 	}
 
 	const { packageJson, overrides } = generatePackageJson(app, appPackageJson, layout);
-	emit("tsconfig.json", `${JSON.stringify(generateTsconfig(), null, 2)}\n`);
+	emit("tsconfig.json", `${JSON.stringify(generateTsconfig(layoutName, root), null, 2)}\n`);
 	emit("package.json", `${JSON.stringify(packageJson, null, 2)}\n`);
 	// Only adjust a config this build placed. When an ejected repo keeps its
 	// own, the app's scoping decisions are the app's to make.
