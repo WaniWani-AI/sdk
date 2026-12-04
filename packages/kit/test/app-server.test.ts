@@ -7,28 +7,41 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
+import { defineWidget } from "../src/index.ts";
+import { AppServer } from "../src/runtime/app-server.ts";
+import { registerApp } from "../src/server.ts";
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
-const saved = { NODE_ENV: process.env.NODE_ENV, VERCEL: process.env.VERCEL };
-
-// The widget bundles of a production build, as the Vercel bundle defines them.
-(globalThis as Record<string, unknown>).__WANIWANI_VITE_MANIFEST__ = {
-	"src/views/quote.tsx": { file: "assets/quote-abc12345.js", name: "quote", isEntry: true },
-	"style.css": { file: "assets/style-def67890.css" },
+const saved = {
+	NODE_ENV: process.env.NODE_ENV,
+	VERCEL: process.env.VERCEL,
+	entry: process.argv[1],
 };
-
-const { AppServer } = await import("../src/runtime/app-server.ts");
-const { registerApp } = await import("../src/server.ts");
-const { defineWidget } = await import("../src/index.ts");
 
 const open: Server[] = [];
 
 beforeAll(() => {
 	process.env.NODE_ENV = "production";
 	process.env.VERCEL = "1";
+	// A production build of one widget: the server reads the manifest beside
+	// its entry script, `dist/server.js`.
+	const dist = join(mkdtempSync(join(tmpdir(), "app-server-")), "dist");
+	mkdirSync(join(dist, "assets", ".vite"), { recursive: true });
+	writeFileSync(join(dist, "server.js"), "");
+	writeFileSync(
+		join(dist, "assets", ".vite", "manifest.json"),
+		JSON.stringify({
+			"src/views/quote.tsx": { file: "assets/quote-abc12345.js", name: "quote", isEntry: true },
+			"style.css": { file: "assets/style-def67890.css" },
+		}),
+	);
+	process.argv[1] = join(dist, "server.js");
 });
 
 afterEach(() => {
@@ -39,6 +52,7 @@ afterAll(() => {
 	process.env.NODE_ENV = saved.NODE_ENV;
 	if (saved.VERCEL === undefined) delete process.env.VERCEL;
 	else process.env.VERCEL = saved.VERCEL;
+	process.argv[1] = saved.entry as string;
 });
 
 /** Serve an app with the given favicon and widgets; returns its origin. */

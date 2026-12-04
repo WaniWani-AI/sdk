@@ -10,9 +10,9 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -76,10 +76,31 @@ declare const __WANIWANI_VITE_MANIFEST__: ViteManifest | undefined;
 let manifest: ViteManifest | null =
 	typeof __WANIWANI_VITE_MANIFEST__ === "undefined" ? null : __WANIWANI_VITE_MANIFEST__;
 
+const MANIFEST = join("assets", ".vite", "manifest.json");
+
+/**
+ * The build folder the server runs from: the one holding the entry script
+ * (`entry` is `process.argv[1]`, the compiled `dist/server.js`) when the widget
+ * manifest sits beside it, else `dist/` under the working directory. A process
+ * manager that starts the server from another folder still finds its widgets.
+ */
+function distDir(entry: string | undefined, cwd: string): string {
+	if (entry) {
+		const beside = dirname(resolve(cwd, entry));
+		if (existsSync(join(beside, MANIFEST))) return beside;
+	}
+	return join(cwd, "dist");
+}
+
+/** The widget manifest the production server reads. */
+export function manifestPath(entry: string | undefined, cwd: string): string {
+	return join(distDir(entry, cwd), MANIFEST);
+}
+
 function readManifest(): ViteManifest {
 	if (!manifest) {
 		manifest = JSON.parse(
-			readFileSync(join(process.cwd(), "dist", "assets", ".vite", "manifest.json"), "utf-8"),
+			readFileSync(manifestPath(process.argv[1], process.cwd()), "utf-8"),
 		) as ViteManifest;
 	}
 	return manifest;
@@ -550,7 +571,8 @@ export class AppServer {
 			this.express.use(await widgetsDevServer(httpServer));
 		} else {
 			this.express.use("/assets", cors());
-			this.express.use("/assets", express.static(join(process.cwd(), "dist", "assets")));
+			const assets = join(distDir(process.argv[1], process.cwd()), "assets");
+			this.express.use("/assets", express.static(assets));
 		}
 		this.express.use("/mcp", this.mcpHandler());
 		const onError: ErrorRequestHandler = (error, _req, res, _next) => {
