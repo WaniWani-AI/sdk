@@ -45,6 +45,8 @@ export default defineConfig([
 			options.alias = {
 				...options.alias,
 				"decode-named-character-reference": isomorphicEntityDecoder,
+				// Same join as embed.js, so dependencies render the same classes.
+				"tailwind-merge": "./src/embed/shims/tailwind-merge.ts",
 			};
 		},
 	},
@@ -82,10 +84,10 @@ export default defineConfig([
 				"@streamdown/code": "./src/embed/shims/streamdown-code.ts",
 				// CJK line-break plugin → no-op
 				"@streamdown/cjk": "./src/embed/shims/streamdown-cjk.ts",
+				// Same join as the React build (see src/lib/utils.ts)
+				"tailwind-merge": "./src/embed/shims/tailwind-merge.ts",
 				// rehype-raw pulls in parse5 HTML parser (~100 KB) → passthrough
 				"rehype-raw": "./src/embed/shims/rehype-raw.ts",
-				// tailwind-merge (~26 KB) → simple concat (Shadow DOM prevents conflicts)
-				"tailwind-merge": "./src/embed/shims/tailwind-merge.ts",
 				// zod (~200 KB) → passthrough shim (schemas only validated server-side)
 				zod: "./src/embed/shims/zod.ts",
 				"zod/v4": "./src/embed/shims/zod.ts",

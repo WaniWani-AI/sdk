@@ -195,7 +195,7 @@ Guided playbooks that walk a user through a multi-step build (init a project, cr
 All Tailwind classes in `packages/chat/src/` use the `ww` prefix (e.g. `ww:flex`, `ww:bg-primary`). This prevents the SDK's styles from leaking into host applications.
 
 - Prefix is configured via `@import "tailwindcss" prefix(ww);` in `packages/chat/src/tailwind.css`
-- `tailwind-merge` is configured with `prefix: "ww"` in `packages/chat/src/lib/utils.ts`
+- `cn()` in `packages/chat/src/lib/utils.ts` joins classes without conflict resolution, the same in React and in `embed.js`, so both render the same classes. Don't pass two `ww:` utilities for the same property and expect the second to win
 - Always use the `ww:` prefix when adding new Tailwind classes in chat components
 - Theme CSS variables are prefixed too: `--color-*` becomes `--ww-color-*` in generated CSS
 

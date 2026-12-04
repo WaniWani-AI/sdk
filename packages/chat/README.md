@@ -63,7 +63,7 @@ packages/chat/
 │   ├── tailwind.css          # Tailwind theme mapping (--ww-* vars → Tailwind tokens)
 │   ├── embed/                # <script> IIFE embed (embed.js) + config resolution
 │   ├── lib/
-│   │   └── utils.ts          # cn() helper (clsx + tailwind-merge, ww prefix)
+│   │   └── utils.ts          # cn() helper (clsx join, same in React and embed.js)
 │   ├── ai-elements/
 │   │   ├── conversation.tsx  # Scrollable message container (use-stick-to-bottom)
 │   │   ├── message.tsx       # Message wrapper + bubble content + Streamdown renderer
