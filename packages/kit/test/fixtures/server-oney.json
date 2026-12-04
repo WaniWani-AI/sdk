@@ -737,7 +737,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -773,7 +773,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -809,7 +809,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -845,7 +845,7 @@
             {
               "uri": "ui://views/apps-sdk/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -881,7 +881,7 @@
             {
               "uri": "ui://widgets/ext-apps/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -917,7 +917,7 @@
             {
               "uri": "ui://widgets/apps-sdk/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -953,7 +953,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -989,7 +989,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -1025,7 +1025,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"https://apps.example.com/prefix\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('https://apps.example.com/prefix/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"https://apps.example.com/prefix/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"https://apps.example.com/prefix\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('https://apps.example.com/prefix/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"https://apps.example.com/prefix/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -1472,23 +1472,47 @@
   "http": {
     "GET /mcp": {
       "status": 405,
-      "headers": {},
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "WWW-Authenticate"
+      },
       "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Method not allowed.\"},\"id\":null}"
     },
     "DELETE /mcp": {
       "status": 405,
-      "headers": {},
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "WWW-Authenticate"
+      },
       "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Method not allowed.\"},\"id\":null}"
     },
     "OPTIONS /mcp": {
-      "status": 405,
-      "headers": {},
-      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Method not allowed.\"},\"id\":null}"
+      "status": 204,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+        "access-control-expose-headers": "WWW-Authenticate",
+        "vary": "Access-Control-Request-Headers"
+      },
+      "body": ""
+    },
+    "OPTIONS /mcp from a browser client": {
+      "status": 204,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+        "access-control-allow-headers": "content-type, mcp-protocol-version, authorization",
+        "access-control-expose-headers": "WWW-Authenticate",
+        "vary": "Access-Control-Request-Headers"
+      },
+      "body": ""
     },
     "POST /mcp with origin": {
       "status": 200,
       "headers": {
-        "content-type": "application/json"
+        "content-type": "application/json",
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "WWW-Authenticate"
       },
       "body": "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":1}"
     },
@@ -1503,35 +1527,65 @@
       "status": 200,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "cache-control": "public, max-age=300"
+        "cache-control": "public, max-age=300",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+        "x-content-type-options": "nosniff"
       },
       "body": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Oney — Split your payment · MCP documentation</title>\n<style>\n:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--muted:#5f6368;--line:#e3e3e3;--card:#fafafa;--code:#f1f1f1;--accent:#2d5bd7;--warn:#b3261e}\n@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--muted:#a0a4a8;--line:#2e2e2e;--card:#1a1a1a;--code:#262626;--accent:#8ab0ff;--warn:#f2b8b5}}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,\"Segoe UI\",sans-serif}\nmain{max-width:880px;margin:0 auto;padding:40px 16px 64px}\nh1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}h3{font-size:17px;margin:0 0 4px}\na{color:var(--accent)}\ncode,pre{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}\ncode{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}\npre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;margin:8px 0}\npre code{background:none;padding:0}\n.muted,.meta{color:var(--muted)}\n.text{white-space:pre-wrap}\narticle{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0}\n.badge{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-left:4px}\n.badge-destructive{color:var(--warn);border-color:currentColor}\n.params{overflow-x:auto;margin-top:8px}\ntable{width:100%;border-collapse:collapse;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 10px 6px 0;border-top:1px solid var(--line)}\nth{font-weight:600;border-top:none}\ntd code{overflow-wrap:normal}\ntd:first-child code{white-space:nowrap}\nnav ul{margin:8px 0 0;padding-left:20px}\nol li{margin:4px 0}\nfooter{margin-top:48px;font-size:13px}\n</style>\n</head>\n<body>\n<main>\n<header>\n<h1>Oney — Split your payment</h1>\n<p class=\"meta\"><code>oney</code> version 0.0.0</p>\n</header>\n<section>\n<h2>Connect</h2>\n<p>Add this URL to your AI client as a remote MCP server. In Claude, open Customize, then Connectors, and choose Add custom connector. ChatGPT and other MCP clients take the same URL.</p>\n<pre><code><ORIGIN>/mcp</code></pre>\n<p><strong>Sign-in:</strong> none. The server answers without an account or an API key.</p>\n<p class=\"muted\">Transport: Streamable HTTP, with JSON-RPC requests sent as <code>POST</code>.</p>\n</section>\n\n<section>\n<h2>How it works</h2>\n<ol>\n<li>Add the server to your AI client with the URL above.</li>\n<li>Ask for what you need in plain language. The assistant reads the tools listed below and calls the one that fits.</li>\n<li>The answer comes back in the conversation. Widgets show an interactive view in clients that support MCP Apps, such as ChatGPT and Claude. A flow takes you through a longer task one question at a time, and the assistant keeps track of your answers.</li>\n</ol>\n</section>\n<section>\n<h2>Overview</h2>\n<p class=\"text\">You help shoppers split a purchase into instalments with Oney.\n\nTONE: warm, plain French-retail English — never pushy, never jargon-heavy. Short sentences.\n\nRULES:\n- Never quote a monthly amount yourself. Call check_eligibility and let it do the arithmetic.\n- Never list the plans in text. Show the select-plan widget and let it render them.\n- Credit is a regulated product: never promise approval, and never skip the affordability line.</p>\n</section>\n<nav>\n<h2>Contents</h2>\n<ul>\n<li>Tools (1)<ul><li><a href=\"#tool-check-eligibility\">Check instalment eligibility</a></li></ul></li>\n<li>Widgets (1)<ul><li><a href=\"#widget-select-plan\">Choose an instalment plan</a></li></ul></li>\n<li>Flows (1)<ul><li><a href=\"#flow-split_payment\">Split a payment into instalments</a></li></ul></li>\n</ul>\n</nav>\n\n<section>\n<h2>Tools</h2>\n\n<article id=\"tool-check-eligibility\">\n<h3>Check instalment eligibility</h3>\n<p class=\"meta\"><code>check-eligibility</code> <span class=\"badge badge-read-only\">read-only</span></p>\n<p class=\"text\">Work out which instalment plans a basket qualifies for, and what each one costs per month. Call this before showing any plans, and before quoting any figure — never do the arithmetic yourself. Takes the basket total in euros.</p>\n<div class=\"params\"><table>\n<thead><tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>\n<tbody>\n<tr><td><code>amount</code></td><td><code>number</code></td><td>yes</td><td>Basket total in euros, e.g. 249.90</td></tr>\n<tr><td><code>country</code></td><td><code>&quot;FR&quot; | &quot;ES&quot; | &quot;PT&quot;</code></td><td>no</td><td>Country the shopper is buying from. <span class=\"muted\">Default: <code>&quot;FR&quot;</code></span></td></tr>\n</tbody>\n</table></div>\n</article>\n</section>\n<section>\n<h2>Widgets</h2>\n\n<article id=\"widget-select-plan\">\n<h3>Choose an instalment plan</h3>\n<p class=\"meta\"><code>select-plan</code> <span class=\"badge badge-read-only\">read-only</span></p>\n<p class=\"text\">Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. &#39;Here&#39;s how you could split it — pick whichever suits you.&#39; The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text.</p>\n<div class=\"params\"><table>\n<thead><tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>\n<tbody>\n<tr><td><code>amount</code></td><td><code>number</code></td><td>yes</td><td>Basket total in euros.</td></tr>\n<tr><td><code>merchant</code></td><td><code>string</code></td><td>no</td><td>Merchant name, when known.</td></tr>\n<tr><td><code>plans</code></td><td><code>object[]</code></td><td>yes</td><td>Plans returned by check_eligibility, unmodified.</td></tr>\n<tr><td><code>plans[].id</code></td><td><code>string</code></td><td>yes</td><td>Plan id, e.g. &#39;x3&#39;.</td></tr>\n<tr><td><code>plans[].label</code></td><td><code>string</code></td><td>yes</td><td>Short label, e.g. &#39;3×&#39;.</td></tr>\n<tr><td><code>plans[].instalments</code></td><td><code>number</code></td><td>yes</td><td></td></tr>\n<tr><td><code>plans[].monthly</code></td><td><code>number</code></td><td>yes</td><td>Amount due each month, in euros.</td></tr>\n<tr><td><code>plans[].fee</code></td><td><code>number</code></td><td>yes</td><td>Total fee in euros. 0 for interest-free plans.</td></tr>\n<tr><td><code>plans[].total</code></td><td><code>number</code></td><td>yes</td><td>Total repaid, in euros.</td></tr>\n<tr><td><code>plans[].tagline</code></td><td><code>string</code></td><td>yes</td><td></td></tr>\n<tr><td><code>selectedPlanId</code></td><td><code>string</code></td><td>no</td><td>Pre-selected plan id. Leave unset unless the user already chose one.</td></tr>\n</tbody>\n</table></div>\n</article>\n</section>\n<section>\n<h2>Flows</h2>\n\n<article id=\"flow-split_payment\">\n<h3>Split a payment into instalments</h3>\n<p class=\"meta\"><code>split_payment</code> <span class=\"badge badge-read-only\">read-only</span></p>\n<p class=\"text\">Guide a shopper through splitting a purchase into instalments. Use whenever someone asks to pay later, pay in instalments, spread the cost, or mentions Oney.\n\nThis tool runs a multi-step flow. Each call returns the flow&#39;s current status, the data for that step, and a `nextStep` field describing what the following call contains.</p>\n\n</article>\n</section>\n<footer class=\"muted\">Generated from the definitions this server registers.</footer>\n</main>\n</body>\n</html>\n"
+    },
+    "GET /favicon.svg": {
+      "status": 200,
+      "headers": {
+        "content-type": "image/svg+xml; charset=utf-8",
+        "cache-control": "public, max-age=86400",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\" rx=\"7\" fill=\"#81bc00\"/><circle cx=\"16\" cy=\"16\" r=\"7\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\"/></svg>"
+    },
+    "GET /favicon.ico": {
+      "status": 302,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "public, max-age=86400",
+        "location": "/favicon.svg",
+        "vary": "Accept"
+      },
+      "body": "Found. Redirecting to /favicon.svg"
     },
     "GET /": {
       "status": 404,
       "headers": {
-        "content-type": "text/html; charset=utf-8"
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
       },
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /</pre>\n</body>\n</html>\n"
     },
     "GET /nope": {
       "status": 404,
       "headers": {
-        "content-type": "text/html; charset=utf-8"
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
       },
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /nope</pre>\n</body>\n</html>\n"
     },
     "GET /.well-known/oauth-protected-resource": {
       "status": 404,
       "headers": {
-        "content-type": "text/html; charset=utf-8"
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
       },
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /.well-known/oauth-protected-resource</pre>\n</body>\n</html>\n"
     },
     "GET /.well-known/oauth-authorization-server": {
       "status": 404,
       "headers": {
-        "content-type": "text/html; charset=utf-8"
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
       },
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /.well-known/oauth-authorization-server</pre>\n</body>\n</html>\n"
     },
@@ -1583,7 +1637,9 @@
       "status": 404,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "access-control-allow-origin": "*"
+        "access-control-allow-origin": "*",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
       },
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /assets/missing.js</pre>\n</body>\n</html>\n"
     }

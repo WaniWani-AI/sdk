@@ -117,7 +117,10 @@ const KEPT_HEADERS = [
 	"access-control-expose-headers",
 	"allow",
 	"cache-control",
+	"content-security-policy",
+	"location",
 	"www-authenticate",
+	"x-content-type-options",
 	"mcp-session-id",
 	"vary",
 ];
@@ -212,6 +215,15 @@ async function record(base: string, out: string, callsFile?: string): Promise<vo
 			method: "OPTIONS",
 			headers: { ...origin, "Access-Control-Request-Method": "POST" },
 		}),
+		// What a browser MCP client sends before its first call.
+		"OPTIONS /mcp from a browser client": await http(mcp, {
+			method: "OPTIONS",
+			headers: {
+				Origin: "https://host.example",
+				"Access-Control-Request-Method": "POST",
+				"Access-Control-Request-Headers": "content-type, mcp-protocol-version, authorization",
+			},
+		}),
 		"POST /mcp with origin": await http(mcp, {
 			method: "POST",
 			headers: {
@@ -230,6 +242,8 @@ async function record(base: string, out: string, callsFile?: string): Promise<vo
 			body: "{",
 		}),
 		"GET /docs": await http(`${base}/docs`),
+		"GET /favicon.svg": await http(`${base}/favicon.svg`),
+		"GET /favicon.ico": await http(`${base}/favicon.ico`),
 		"GET /": await http(`${base}/`),
 		"GET /nope": await http(`${base}/nope`),
 		"GET /.well-known/oauth-protected-resource": await http(
