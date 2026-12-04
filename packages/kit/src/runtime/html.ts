@@ -20,6 +20,13 @@ function escapeHtml(value: string): string {
 }
 
 /**
+ * First in every widget document. A host that writes the HTML into its iframe
+ * with `document.write` renders a document with no doctype in quirks mode, where
+ * it fills the viewport and the widget reports the iframe's height.
+ */
+const DOCTYPE = "<!doctype html>";
+
+/**
  * The page global the bundle reads its server URL from. Its name is the one
  * every widget bundle already deployed reads, and widget code written against
  * the documented `window.skybridge.serverUrl` reads it too; `useServerUrl()`
@@ -39,7 +46,8 @@ export function productionHtml({
 	styleFile: string;
 }): string {
 	const url = escapeHtml(serverUrl);
-	return `${globals(serverUrl)}
+	return `${DOCTYPE}
+${globals(serverUrl)}
 <div id="root"></div>
 <script type="module">
   import('${url}/assets/${escapeHtml(viewFile)}');
@@ -59,7 +67,8 @@ export function developmentHtml({
 	viewName: string;
 }): string {
 	const url = escapeHtml(serverUrl);
-	return `${globals(serverUrl)}
+	return `${DOCTYPE}
+${globals(serverUrl)}
 <script type="module">
   import { injectIntoGlobalHook } from "${url}/assets/@react-refresh";
   injectIntoGlobalHook(window); window.$RefreshReg$ = () => {};
