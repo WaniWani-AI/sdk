@@ -103,7 +103,8 @@ In a terminal it asks three questions, arrow keys and Enter:
 ```
 
 Every question has a flag that answers it ahead of time (`--name`, `--minimal`,
-`--host`), and a question whose answer is already in hand is not asked. `--yes`
+`--host vercel|container|none`), and a question whose answer is already in hand
+is not asked. `--yes`
 takes every default and asks nothing, which is also what happens where there is
 no terminal to ask in: a pipe, or CI.
 
@@ -654,6 +655,9 @@ waniwani logout     # forget the session
 waniwani switch [org]        # pick the organization the CLI acts in
 waniwani connect    # link the folder to an agent, in waniwani.json
 ```
+
+`dev` and `start` serve on the platform link's port, then `PORT` (from the shell
+or the app's `.env`), then the first free port from 3000.
 
 `init` writes files and stops there. Every other command runs the same four
 stages before doing its own work.
