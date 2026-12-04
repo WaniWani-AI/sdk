@@ -562,8 +562,18 @@ export async function init(
 				? (await askOne("What should it come with?", CONTENTS)) === "tool"
 				: false;
 
+	// A host the kit generates nothing for is refused before a file is written,
+	// rather than read as the default one.
+	if (typeof flags.host === "string" && !HOSTS.some((option) => option.id === flags.host)) {
+		throw new Error(
+			`--host must be ${HOSTS.map((option) => option.id)
+				.join(", ")
+				.replace(/, (?=[^,]*$)/, " or ")}`,
+		);
+	}
+
 	// Asked rather than assumed, because the answer decides whether the repo
-	// carries a deploy file at all, and because seeing the four options is how
+	// carries a deploy file at all, and because seeing the three options is how
 	// someone learns the app is not tied to one host.
 	const host: HostId =
 		typeof flags.host === "string"

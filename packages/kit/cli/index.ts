@@ -27,7 +27,6 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, watch } from "node:fs";
-import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import {
 	devScript,
@@ -43,6 +42,7 @@ import { loadAppEnv } from "./env.js";
 import { init } from "./init.js";
 import { banner, bold, dim, endpoint, green, printReport, red, yellow } from "./log.js";
 import { PACKAGE_VERSION } from "./manifest.js";
+import { firstFreePort, requestedPort } from "./ports.js";
 import { scanApp } from "./scan.js";
 import type { App, BuildStep, Flags, LineFilter, Override } from "./types.js";
 import { validateApp } from "./validate.js";
@@ -318,16 +318,6 @@ function watchApp(appRoot: string): void {
 	}
 }
 
-/** Whether `port` is free on this machine. */
-function portFree(port: number): Promise<boolean> {
-	return new Promise((done) => {
-		const probe = createServer();
-		probe.once("error", () => done(false));
-		probe.once("listening", () => probe.close(() => done(true)));
-		probe.listen(port);
-	});
-}
-
 /**
  * The type errors `tsc --watch` finds, one line each. Its own status lines
  * ("Starting compilation", "Found 0 errors") are dropped: a clean compile says
@@ -359,11 +349,8 @@ function typeErrors(): LineFilter {
  * first free one from 3000.
  */
 async function devServer(outDir: string, port?: number): Promise<number> {
-	let chosen = port ?? 3000;
-	if (port === undefined) {
-		while (!(await portFree(chosen))) chosen++;
-		if (chosen !== 3000) console.log(dim(`  3000 in use`));
-	}
+	const chosen = port ?? (await firstFreePort(3000));
+	if (port === undefined && chosen !== 3000) console.log(dim(`  3000 in use`));
 	console.log(endpoint("server", `http://localhost:${chosen}/mcp`));
 	void run("tsc", ["--noEmit", "--watch", "--preserveWatchOutput"], {
 		cwd: outDir,
@@ -375,8 +362,24 @@ async function devServer(outDir: string, port?: number): Promise<number> {
 	});
 }
 
-/** Flags that take a value; everything else is a boolean switch. */
-const VALUE_FLAGS = new Set(["out", "name", "host", "port", "region"]);
+/**
+ * Flags that take a value; everything else is a boolean switch. `template` is
+ * read only to refuse it, so its value is not taken for the app directory.
+ */
+const VALUE_FLAGS = new Set(["out", "name", "host", "port", "region", "template"]);
+
+/** Why the project files are not a template any more: every refusal says it. */
+const SHIPS_INSIDE = "the project files ship inside @waniwani/kit";
+
+/**
+ * A port asked for (the platform link's, then `PORT`), with the warning for a
+ * `PORT` that is not one.
+ */
+function askedPort(linkPort: number | undefined): number | undefined {
+	const asked = requestedPort(linkPort, process.env);
+	if (asked.warning) console.warn(yellow(`! ${asked.warning}`));
+	return asked.port;
+}
 
 /**
  * `--out dir` / `--name=oney` alongside a positional app directory.
@@ -408,6 +411,15 @@ async function main(): Promise<void> {
 	const [command = "dev", ...rest] = process.argv.slice(2);
 	const { flags, positional } = parseArgs(rest);
 	const appRoot = resolve(positional[0] ?? process.cwd());
+
+	// Both chose where the project files came from. Building without them would
+	// produce something else than asked, so they stop the command instead.
+	if (!PLATFORM_COMMANDS.has(command)) {
+		if ("template" in flags) throw new Error(`--template is gone: ${SHIPS_INSIDE}`);
+		if (process.env.WANIWANI_TEMPLATE) {
+			throw new Error(`WANIWANI_TEMPLATE is gone: ${SHIPS_INSIDE}`);
+		}
+	}
 
 	if (BANNERED.has(command)) {
 		banner(PACKAGE_VERSION);
@@ -449,7 +461,7 @@ async function main(): Promise<void> {
 		if (!prepared) process.exit(1);
 		watchApp(appRoot);
 		process.exit(
-			await serve(devServer(prepared.outDir, link?.port), platform, link, {
+			await serve(devServer(prepared.outDir, askedPort(link?.port)), platform, link, {
 				stopChildren: () => {
 					for (const child of running) child.kill("SIGTERM");
 				},
@@ -472,7 +484,7 @@ async function main(): Promise<void> {
 			console.error(red("no build output — run `waniwani build` first"));
 			process.exit(1);
 		}
-		const port = process.env.PORT || "3000";
+		const port = String(askedPort(undefined) ?? (await firstFreePort(3000)));
 		console.log(endpoint("server", `http://localhost:${port}/mcp`));
 		process.exit(
 			await run("node", ["dist/server.js"], {
