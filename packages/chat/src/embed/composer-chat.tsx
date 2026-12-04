@@ -24,7 +24,7 @@
 // ============================================================================
 
 import type { UIMessage } from "ai";
-import { ArrowUp, XIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, XIcon } from "lucide-react";
 import {
 	type CSSProperties,
 	forwardRef,
@@ -332,6 +332,8 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 		// Presentation. Behavior is identical across variants: the first message
 		// (typed, pill, or a tap on a trigger) opens the panel.
 		const look = config.composer ?? {};
+		// The box's own send button takes the same `sendIcon` as the panel's.
+		const SendGlyph = config.sendIcon === "right" ? ArrowRight : ArrowUp;
 		const variant = look.variant ?? "glow";
 		const size = SIZE_STYLES[look.size ?? "md"];
 		const showSuggestions = look.showSuggestions ?? true;
@@ -551,7 +553,9 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 		);
 
 		const fieldRow = (
-			<div className={cn("ww:flex ww:items-end", size.row)}>
+			<div
+				className={cn(PARTS.composerField, "ww:flex ww:items-end", size.row)}
+			>
 				<textarea
 					ref={textareaRef}
 					rows={1}
@@ -575,6 +579,7 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 						}
 					}}
 					className={cn(
+						PARTS.composerInput,
 						"ww:min-w-0 ww:flex-1 ww:resize-none ww:bg-transparent ww:max-h-36 ww:text-foreground ww:outline-none ww:placeholder:text-muted-foreground",
 						size.field,
 						// An empty composer is one row tall (the grow effect leaves it
@@ -592,12 +597,13 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 					disabled={!composerText.trim()}
 					aria-label={t.promptInput.submit}
 					className={cn(
+						PARTS.composerSend,
 						"ww-hit ww:relative ww:flex ww:shrink-0 ww:items-center ww:justify-center ww:rounded-full ww:transition-opacity ww:hover:opacity-90 ww:disabled:opacity-40",
 						size.send,
 					)}
 					style={{ background: SEND_BG, color: SEND_FG }}
 				>
-					<ArrowUp className={size.sendIcon} />
+					<SendGlyph className={size.sendIcon} />
 				</button>
 			</div>
 		);
@@ -612,6 +618,7 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 				type="button"
 				onClick={openAndFocus}
 				className={cn(
+					PARTS.composerField,
 					"ww:flex ww:w-full ww:items-center ww:text-left ww:cursor-pointer",
 					size.row,
 					centered && "ww:justify-center",
@@ -619,6 +626,7 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 			>
 				<span
 					className={cn(
+						PARTS.composerInput,
 						"ww:min-w-0 ww:flex-1 ww:truncate ww:text-muted-foreground",
 						size.field,
 						centered && "ww:flex-none",
@@ -629,13 +637,14 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 				<span
 					aria-hidden
 					className={cn(
+						PARTS.composerSend,
 						"ww:flex ww:shrink-0 ww:items-center ww:justify-center ww:rounded-full",
 						size.send,
 						centered && "ww:ml-3",
 					)}
 					style={{ background: SEND_BG, color: SEND_FG }}
 				>
-					<ArrowUp className={size.sendIcon} />
+					<SendGlyph className={size.sendIcon} />
 				</span>
 			</button>
 		);
@@ -661,6 +670,7 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 		const box =
 			variant === "glow" ? (
 				<BorderGlow
+					className={PARTS.composerBox}
 					animated={appeared}
 					backgroundColor={BG}
 					borderRadius={radius}
@@ -674,6 +684,7 @@ const ComposerChatInner = forwardRef<ComposerChatHandle, InnerProps>(
 			) : (
 				<div
 					className={cn(
+						PARTS.composerBox,
 						asTrigger && "ww:transition-colors ww:hover:border-primary/40",
 					)}
 					style={boxStyle}

@@ -1091,3 +1091,48 @@ describe("usePanelState", () => {
 		expect(current()).toBe("shown");
 	});
 });
+
+describe("composer inner parts", () => {
+	async function renderComposer(extra: Partial<EmbedConfig> = {}) {
+		const panelContainer = document.createElement("div");
+		document.body.appendChild(panelContainer);
+		portalTargets.push(panelContainer);
+		await renderSettled(
+			createElement(ComposerChat, {
+				config: { ...CONFIG, mode: "composer", ...extra },
+				panelContainer,
+			}),
+		);
+		return container.querySelector(".ww-composer");
+	}
+
+	for (const variant of ["glow", "outline"] as const) {
+		test(`${variant}: box, field, input and send carry their part classes`, async () => {
+			const composer = await renderComposer({ composer: { variant } });
+			const box = composer?.querySelector(".ww-composer-box");
+			const field = box?.querySelector(".ww-composer-field");
+			expect(box).not.toBeNull();
+			expect(field?.querySelector("textarea.ww-composer-input")).not.toBeNull();
+			expect(field?.querySelector("button.ww-composer-send")).not.toBeNull();
+		});
+	}
+
+	test("the trigger form carries the same parts", async () => {
+		const composer = await renderComposer({ composer: { trigger: true } });
+		const field = composer?.querySelector("button.ww-composer-field");
+		expect(field?.querySelector(".ww-composer-input")).not.toBeNull();
+		expect(field?.querySelector(".ww-composer-send")).not.toBeNull();
+	});
+
+	test("the send button draws an up arrow by default", async () => {
+		const composer = await renderComposer();
+		const send = composer?.querySelector(".ww-composer-send svg");
+		expect(send?.getAttribute("class")).toContain("lucide-arrow-up");
+	});
+
+	test("sendIcon right turns the box's send arrow too, as the panel's", async () => {
+		const composer = await renderComposer({ sendIcon: "right" });
+		const send = composer?.querySelector(".ww-composer-send svg");
+		expect(send?.getAttribute("class")).toContain("lucide-arrow-right");
+	});
+});
