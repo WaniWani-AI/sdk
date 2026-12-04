@@ -27,5 +27,30 @@ export {
 	useUser,
 	useWidgetState as useViewState,
 } from "./hooks.js";
-export { NotSupportedError } from "./host.js";
+export { NotSupportedError, VIEW_CONTEXT_KEY } from "./host.js";
 export { mountView } from "./mount.js";
+
+/** The event ChatGPT fires on `window` when a `window.openai` value changes. */
+export const SET_GLOBALS_EVENT_TYPE = "openai:set_globals";
+
+/** The event ChatGPT fires on `window` when a tool called from the widget answers. */
+export const TOOL_RESPONSE_EVENT_TYPE = "openai:tool_response";
+
+/**
+ * The names 1.x widget code could import from `skybridge/web` that the kit's
+ * runtime does not serve. Importing one fails the widget build, which names it;
+ * the kit 1 → 2 migration names what replaces each.
+ */
+export const GONE = [
+	"AppsSdkBridge",
+	"McpAppBridge",
+	"SetGlobalsEvent",
+	"createStore",
+	"generateHelpers",
+	"getAdaptor",
+	"useAppsSdkContext",
+	"useHostContext",
+	"useHostInfo",
+	"useMcpAppContext",
+	"useRegisterViewTool",
+] as const;

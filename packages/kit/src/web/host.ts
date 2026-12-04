@@ -61,9 +61,10 @@ declare global {
 		/**
 		 * Set by the widget's HTML before the bundle runs. The name is the one
 		 * every deployed widget bundle reads, so a cached bundle and a new server
-		 * still agree.
+		 * still agree. Typed as present, the way widget code written for 1.x
+		 * reads it; a page opened outside the widget HTML has no such global.
 		 */
-		skybridge?: { hostType: string; serverUrl: string };
+		skybridge: { hostType: "apps-sdk" | "mcp-app"; serverUrl: string };
 	}
 }
 
