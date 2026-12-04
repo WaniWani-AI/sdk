@@ -43,9 +43,22 @@ const FUNCTION_CONFIG = {
 	shouldAddHelpers: true,
 };
 
-function hasViews(root: string): boolean {
+/**
+ * Whether the project has a widget to bundle: `src/views/<name>.tsx` or
+ * `src/views/<name>/index.tsx`, the views `discoverViews` in `./vite.ts` bundles.
+ * It is a copy of that scan rather than an import, because this file imports
+ * nothing from its own folder; a test holds the two to the same answers.
+ */
+export function hasViews(root: string): boolean {
 	const dir = join(root, "src", "views");
-	return existsSync(dir) && readdirSync(dir).some((entry) => /\.(tsx|jsx)$/.test(entry));
+	if (!existsSync(dir)) return false;
+	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+		if (entry.isDirectory()) {
+			return ["index.tsx", "index.jsx"].some((file) => existsSync(join(dir, entry.name, file)));
+		}
+		const match = /^(.+)\.(tsx|jsx)$/.exec(entry.name);
+		return Boolean(match?.[1] && match[1] !== "index");
+	});
 }
 
 /**

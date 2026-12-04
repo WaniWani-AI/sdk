@@ -38,8 +38,11 @@ const SKYBRIDGE_WEB = fileURLToPath(new URL("./web/skybridge.js", import.meta.ur
 const VIRTUAL_PREFIX = "/_waniwani/view/";
 const VIRTUAL_MODULE_PREFIX = "\0waniwani:view:";
 
-/** `src/views/<name>.tsx` and `src/views/<name>/index.tsx`, by widget name. */
-function discoverViews(dir: string): Map<string, string> {
+/**
+ * `src/views/<name>.tsx` and `src/views/<name>/index.tsx`, by widget name.
+ * `hasViews` in `./build.ts` answers the same question for the build.
+ */
+export function discoverViews(dir: string): Map<string, string> {
 	const views = new Map<string, string>();
 	if (!existsSync(dir)) return views;
 	for (const entry of readdirSync(dir).sort()) {
