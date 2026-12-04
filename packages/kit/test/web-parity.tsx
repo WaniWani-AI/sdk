@@ -184,17 +184,26 @@ for (const method of [
 ]) {
 	openai[method] = (...args: unknown[]) => {
 		log.push({ phase, from: "widget", openai: method, args: JSON.parse(JSON.stringify(args)) });
-		if (method === "uploadFile") return Promise.resolve({ fileId: "file-1", mimeType: "image/png" });
-		if (method === "selectFiles") return Promise.resolve([{ fileId: "file-2", mimeType: "image/png" }]);
+		if (method === "uploadFile")
+			return Promise.resolve({ fileId: "file-1", mimeType: "image/png" });
+		if (method === "selectFiles")
+			return Promise.resolve([{ fileId: "file-2", mimeType: "image/png" }]);
 		if (method === "getFileDownloadUrl") return Promise.resolve({ downloadUrl: "https://files/1" });
 		return Promise.resolve(undefined);
 	};
 }
 openai.setWidgetState = (state: unknown) => {
-	log.push({ phase, from: "widget", openai: "setWidgetState", args: JSON.parse(JSON.stringify([state])) });
+	log.push({
+		phase,
+		from: "widget",
+		openai: "setWidgetState",
+		args: JSON.parse(JSON.stringify([state])),
+	});
 	openai.widgetState = state;
 	win.dispatchEvent(
-		new (win as any).CustomEvent("openai:set_globals", { detail: { globals: { widgetState: state } } }),
+		new (win as any).CustomEvent("openai:set_globals", {
+			detail: { globals: { widgetState: state } },
+		}),
 	);
 	return Promise.resolve();
 };
@@ -293,7 +302,9 @@ snap("host-context");
 await attempt("send", () => actions.send("hello", { scrollToBottom: false }));
 await attempt("open", () => actions.open("https://example.com/x", { redirectUrl: false }));
 await attempt("state set", () => actions.setState({ count: 1 }));
-await attempt("state update", () => actions.setState((prev: any) => ({ ...prev, count: prev.count + 1 })));
+await attempt("state update", () =>
+	actions.setState((prev: any) => ({ ...prev, count: prev.count + 1 })),
+);
 await attempt("display mode", () => actions.setDisplayMode("pip"));
 await attempt("close", () => actions.close());
 await attempt("size", () => actions.size({ height: 300 }));
@@ -303,7 +314,9 @@ await attempt("download", () =>
 	}),
 );
 await attempt("call tool", () => actions.call.callToolAsync({ q: 1 }));
-await attempt("upload", () => actions.files.upload(new (win as any).File(["x"], "x.png", { type: "image/png" })));
+await attempt("upload", () =>
+	actions.files.upload(new (win as any).File(["x"], "x.png", { type: "image/png" })),
+);
 await attempt("download url", () => actions.files.getDownloadUrl({ fileId: "file-1" }));
 await attempt("select files", () => actions.files.selectFiles());
 await attempt("open in app", () => actions.openInApp("  https://example.com/app  "));

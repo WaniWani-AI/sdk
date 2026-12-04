@@ -74,6 +74,7 @@ async function rpc(
 		},
 		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
 	});
+	// biome-ignore lint/suspicious/noExplicitAny: live JSON-RPC payloads, read by path in each test
 	return { response, body: (await response.json()) as { result?: any; error?: unknown } };
 }
 
