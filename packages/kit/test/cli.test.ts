@@ -67,7 +67,7 @@ describe("removed options", () => {
 			"--name",
 			"t",
 			"--host",
-			"alpic",
+			"nowhere",
 			"--yes",
 			"--no-install",
 		]);

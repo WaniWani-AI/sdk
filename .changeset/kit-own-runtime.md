@@ -8,5 +8,6 @@ The kit now builds and serves your app with its own runtime. The MCP server, wid
 - `waniwani init --host` takes `vercel`, `container` (Docker) or `none`, and refuses any other value.
 - An ejected project is a plain Vite and MCP SDK project. Eject again to pick up 2.0.
 - Widget code that imports from `skybridge/web` keeps working for the names the kit's runtime serves; the migration lists the ones it does not, and what replaces them.
+- Claude's widget domain is derived from the server's own URL. A server behind a proxy that forwarded its public URL in a header gets a new widget domain in Claude.
 
 Migrate with `npx skills add WaniWani-AI/sdk -s migrate-waniwani-kit-1-to-2`.
