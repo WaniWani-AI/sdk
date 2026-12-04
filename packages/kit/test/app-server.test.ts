@@ -167,4 +167,18 @@ describe("widget domain", () => {
 		const hash = createHash("sha256").update(`${origin}/mcp`).digest("hex").slice(0, 32);
 		expect(read.body.result.contents[0]._meta.ui.domain).toBe(`${hash}.claudemcpcontent.com`);
 	});
+
+	test("a server started outside its folder keeps the widget's version key", async () => {
+		// The working directory has no dist/: the manifest is found beside the entry.
+		const quote = defineWidget({
+			title: "Quote",
+			description: "Shows a quote.",
+			data: { amount: z.number() },
+		});
+		const origin = await serve({ widgets: [{ name: "quote", def: quote }] });
+		const listed = await rpc(origin, "resources/list", {});
+		expect(listed.body.result.resources[0].uri).toMatch(/\?v=[0-9a-f]{8}$/);
+		const read = await rpc(origin, "resources/read", { uri: listed.body.result.resources[0].uri });
+		expect(read.body.result.contents[0].text).toContain("/assets/assets/quote-abc12345.js");
+	});
 });

@@ -10,7 +10,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import http from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -79,22 +79,40 @@ let manifest: ViteManifest | null =
 const MANIFEST = join("assets", ".vite", "manifest.json");
 
 /**
- * The build folder the server runs from: the one holding the entry script
- * (`entry` is `process.argv[1]`, the compiled `dist/server.js`) when the widget
- * manifest sits beside it, else `dist/` under the working directory. A process
- * manager that starts the server from another folder still finds its widgets.
+ * The folder of the project's compiled `server.js`, which `serve()` hands over
+ * from the file itself. Unset when the server is built some other way.
  */
-function distDir(entry: string | undefined, cwd: string): string {
-	if (entry) {
-		const beside = dirname(resolve(cwd, entry));
-		if (existsSync(join(beside, MANIFEST))) return beside;
+let serverDir: string | undefined;
+
+/** Its real path, or the path as given when it does not exist. */
+function real(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
+}
+
+/**
+ * The build folder the server runs from: the compiled server's own folder
+ * (`dir`), then the folder of the entry script node started (`entry` is
+ * `process.argv[1]`, followed through a symlink), whichever has the widget
+ * manifest beside it, else `dist/` under the working directory. A process
+ * manager that starts the server through its own script, or from another
+ * folder, still finds the widgets.
+ */
+function distDir(entry: string | undefined, cwd: string, dir = serverDir): string {
+	const started = entry && resolve(cwd, entry);
+	const candidates = [dir, started && dirname(started), started && dirname(real(started))];
+	for (const candidate of candidates) {
+		if (candidate && existsSync(join(candidate, MANIFEST))) return candidate;
 	}
 	return join(cwd, "dist");
 }
 
 /** The widget manifest the production server reads. */
-export function manifestPath(entry: string | undefined, cwd: string): string {
-	return join(distDir(entry, cwd), MANIFEST);
+export function manifestPath(entry: string | undefined, cwd: string, dir?: string): string {
+	return join(distDir(entry, cwd, dir ?? serverDir), MANIFEST);
 }
 
 function readManifest(): ViteManifest {
@@ -251,11 +269,16 @@ export class AppServer {
 	private readonly viewUriByPath = new Map<string, string>();
 	private wrapped = false;
 
+	/**
+	 * `dir` is the compiled server's own folder: the build puts the widget
+	 * manifest and bundles beside it.
+	 */
 	constructor(
 		info: ServerInfo,
 		options: ServerOptions,
-		{ json }: { json?: { limit?: string } } = {},
+		{ json, dir }: { json?: { limit?: string }; dir?: string } = {},
 	) {
+		if (dir) serverDir = dir;
 		this.info = info;
 		this.options = options;
 		this.mcp = new McpServer(info, options);

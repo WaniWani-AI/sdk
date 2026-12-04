@@ -96,16 +96,21 @@ async function mountAgent(server: AppServer, app: AppDefinition): Promise<void> 
 	);
 }
 
+/**
+ * @param options.dir the folder of the calling `server.js`, which the project
+ * passes as `import.meta.dirname`: the widget manifest and bundles sit beside it
+ */
 export async function serve(
 	app: AppDefinition,
 	registerApp: (server: AppServer) => Promise<void>,
+	{ dir }: { dir?: string } = {},
 ): Promise<unknown> {
 	const server = new AppServer(
 		{ name: app.name, title: app.title, version: app.version },
 		{ capabilities: {}, instructions: app.instructions },
 		// A turn on `/agent/v1` carries the conversation so far, past express's
 		// 100kb default.
-		{ json: { limit: "1mb" } },
+		{ json: { limit: "1mb" }, dir },
 	);
 
 	// The app cannot unregister a tool, so `enabled: false` is how it declines
