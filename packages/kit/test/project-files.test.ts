@@ -19,6 +19,6 @@ describe("project files", () => {
 	});
 
 	test("the .waniwani build script runs the kit build", () => {
-		expect(BUILD_SCRIPTS.build).toContain("@waniwani/kit/dist/build.js");
+		expect(BUILD_SCRIPTS.build).toContain("@waniwani/kit/build");
 	});
 });

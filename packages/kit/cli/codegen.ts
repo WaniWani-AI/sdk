@@ -193,10 +193,13 @@ const VENDORED: PinGroup = {
  * A build's scripts. `waniwani build` drives the real build from the app root;
  * inside `.waniwani/` the runtime is a package, not `src/_runtime/`, so the
  * project's own `npm run build` runs the same steps from the installed kit and
- * writes the same deploy output, which its `vercel.json` builds with.
+ * writes the same deploy output, which its `vercel.json` builds with. The kit is
+ * imported by name, so it resolves wherever it is installed: in `.waniwani/`,
+ * in the app folder above it, or at a workspace root.
  */
 export const BUILD_SCRIPTS: Record<string, string> = {
-	build: "node node_modules/@waniwani/kit/dist/build.js",
+	build:
+		"node --input-type=module -e \"const { runBuild } = await import('@waniwani/kit/build'); process.exit(await runBuild(process.cwd()));\"",
 };
 
 /**
