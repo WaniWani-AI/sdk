@@ -1,3 +1,7 @@
+// First, so `.env` is in `process.env` before any app module runs: a flow that
+// compiles at module scope reads `WANIWANI_API_KEY` there. It sets only the
+// variables the environment does not already define.
+import "dotenv/config";
 import { serve } from "@waniwani/kit/server";
 import { app, registerApp } from "./waniwani.js";
 

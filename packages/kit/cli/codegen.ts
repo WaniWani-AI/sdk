@@ -191,10 +191,12 @@ const VENDORED: PinGroup = {
 
 /**
  * A build's scripts. `waniwani build` drives the real build from the app root;
- * inside `.waniwani/` the runtime is a package, not `src/_runtime/`.
+ * inside `.waniwani/` the runtime is a package, not `src/_runtime/`, so the
+ * project's own `npm run build` runs the same steps from the installed kit and
+ * writes the same deploy output, which its `vercel.json` builds with.
  */
-const BUILD_SCRIPTS: Record<string, string> = {
-	build: "tsc -b --force && vite build",
+export const BUILD_SCRIPTS: Record<string, string> = {
+	build: "node node_modules/@waniwani/kit/dist/build.js",
 };
 
 /**

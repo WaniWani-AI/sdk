@@ -16,6 +16,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -173,7 +174,25 @@ export async function runBuild(
 	return 0;
 }
 
+/**
+ * Whether node started `moduleUrl` as its entry script (`argv1` is
+ * `process.argv[1]`). Both sides are compared as real paths: a package manager
+ * that links packages starts the script through a symlink, and node resolves
+ * the module's own URL to the target.
+ */
+export function isEntryPoint(argv1: string | undefined, moduleUrl: string): boolean {
+	if (!argv1) return false;
+	const real = (path: string) => {
+		try {
+			return realpathSync(path);
+		} catch {
+			return resolve(path);
+		}
+	};
+	return real(argv1) === real(fileURLToPath(moduleUrl));
+}
+
 // Run directly: the ejected project's `npm run build`, from its root.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
 	process.exit(await runBuild(process.cwd()));
 }
