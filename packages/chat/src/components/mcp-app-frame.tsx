@@ -24,6 +24,21 @@ const MAX_RETRIES = 3;
 /** How long a frame that says it is initialized may take to report a size before we report what we have. */
 const SIZE_REPORT_TIMEOUT_MS = 2000;
 
+const OPENABLE_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
+
+/**
+ * Whether a widget's `ui/open-link` URL may be opened. The widget's content
+ * comes from the MCP server, so a `javascript:` or `data:` URL never reaches
+ * `window.open`, which would run it against the host page's origin.
+ */
+export function isOpenableLink(url: string): boolean {
+	try {
+		return OPENABLE_PROTOCOLS.has(new URL(url, window.location.href).protocol);
+	} catch {
+		return false;
+	}
+}
+
 function normalizeString(value: unknown): string | undefined {
 	if (typeof value !== "string") {
 		return undefined;
@@ -478,7 +493,7 @@ export function McpAppFrame({
 			// ui/open-link — widget requests to open a URL
 			if (method === "ui/open-link" && id != null) {
 				const url = data.params?.url;
-				if (typeof url === "string") {
+				if (typeof url === "string" && isOpenableLink(url)) {
 					if (onOpenLinkRef.current) {
 						onOpenLinkRef.current(url);
 					} else {
