@@ -31,6 +31,7 @@ import {
 import { CHAT_CHROME_RESET, injectEmbedCss } from "./embed-css";
 import { FloatingChat, type FloatingChatHandle } from "./floating-chat";
 import { InlineChat, type InlineChatHandle } from "./inline-chat";
+import { preloadMarkdownRenderer, setMarkdownSource } from "./markdown-loader";
 import { loadCachedConfig } from "./remote-config";
 import { createEmbedTrackClient, startEmbedServices } from "./services";
 import { isVisibleForPath } from "./visibility";
@@ -42,6 +43,9 @@ const OWN_SCRIPT =
 	document.currentScript instanceof HTMLScriptElement
 		? document.currentScript
 		: null;
+
+// embed-markdown.js sits next to this file, wherever it was served from.
+setMarkdownSource(OWN_SCRIPT);
 
 // ---------------------------------------------------------------------------
 // Global type augmentation
@@ -668,6 +672,10 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 		mounted = mountComposer(config, options, scriptConfig, scriptEl);
 	} else {
 		mounted = mountInline(config, options, scriptConfig, scriptEl);
+	}
+
+	if (config.mode !== "off") {
+		preloadMarkdownRenderer();
 	}
 
 	const trackClient = createEmbedTrackClient(
