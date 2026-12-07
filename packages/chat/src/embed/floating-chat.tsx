@@ -850,6 +850,7 @@ const FloatingChatInner = forwardRef<FloatingChatHandle, InnerProps>(
 									documentUpload={config.documentUpload}
 									showToolCalls={config.showToolCalls}
 									toolLabels={config.toolLabels}
+									linkTracking={config.linkTracking}
 									disclaimer={config.disclaimer}
 									suggestionsLayout={config.suggestionsLayout}
 									suggestionsPosition={config.suggestionsPosition}

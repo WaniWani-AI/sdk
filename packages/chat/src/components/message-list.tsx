@@ -49,6 +49,7 @@ import {
 	WorkingIndicator,
 } from "../ai-elements/working-indicator";
 import { useTranslation } from "../i18n";
+import { applyLinkTracking, type LinkTracking } from "../lib/link-tracking";
 import { cn } from "../lib/utils";
 import { PARTS } from "../parts";
 import { Avatar } from "./avatar";
@@ -146,6 +147,8 @@ interface MessageListProps {
 	showToolCalls?: ShowToolCalls;
 	/** Text shown for a tool call, keyed by tool name. */
 	toolLabels?: Record<string, string>;
+	/** Query parameters added to the links an MCP App widget opens. */
+	linkTracking?: LinkTracking;
 	/**
 	 * Cached tool catalog keyed by tool name. Drives spec-canonical widget
 	 * resolution: if a tool's definition `_meta` carries a widget resource
@@ -188,6 +191,7 @@ export function MessageList({
 	debug,
 	showToolCalls = true,
 	toolLabels,
+	linkTracking,
 	toolDefinitions,
 	messageClassNames,
 	trailing,
@@ -198,6 +202,21 @@ export function MessageList({
 	const hasMessages = messages.length > 0;
 
 	const isFullscreenActive = fullscreenToolCallId != null;
+
+	// Without link tracking the frame opens the link itself, as written.
+	const openWidgetLink = linkTracking
+		? (url: string) => {
+				window.open(
+					applyLinkTracking({
+						href: url,
+						pageUrl: window.location.href,
+						linkTracking,
+					}),
+					"_blank",
+					"noopener,noreferrer",
+				);
+			}
+		: undefined;
 	const welcomeBubble = (
 		<MessageContent>
 			<MessageResponse>{welcomeMessage}</MessageResponse>
@@ -530,6 +549,7 @@ export function MessageList({
 												toolDefinitions={toolDefinitions}
 												onFollowUp={onFollowUp}
 												onCallTool={onCallTool}
+												onOpenLink={openWidgetLink}
 												onDisplayModeChange={
 													onWidgetDisplayModeChange
 														? (mode) =>

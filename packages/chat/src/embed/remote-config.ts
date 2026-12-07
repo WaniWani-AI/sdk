@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { DocumentUploadConfig } from "../@types";
 import { buildApiUrl } from "../lib/api-url";
 import { debugLog } from "../lib/debug";
+import { parseLinkTracking } from "../lib/link-tracking";
 import { firePageView } from "../lib/page-view";
 import { markBoot, markConfigSource, setTimingMetadata } from "../lib/timing";
 import type { EmbedConfig } from "./config";
@@ -127,6 +128,8 @@ interface RemoteConfigResponse {
 	toolCallDisplay?: "full" | "titles-only" | "hidden" | null;
 	/** Channel text shown for a tool call, keyed by tool name. */
 	toolLabels?: unknown;
+	/** Channel link tracking: `{ allLinks, sameSiteLinks }` query strings. */
+	linkTracking?: unknown;
 	/**
 	 * Per-URL show/hide rules for the floating bar (WAN-516). Consumed by the
 	 * embed to gate the floating dock per `window.location.pathname`. `null`
@@ -310,6 +313,10 @@ function remoteToConfigPartial(
 	const toolLabels = parseToolLabels(data.toolLabels);
 	if (toolLabels) {
 		out.toolLabels = toolLabels;
+	}
+	const linkTracking = parseLinkTracking(data.linkTracking);
+	if (linkTracking) {
+		out.linkTracking = linkTracking;
 	}
 	if (data.visibility) {
 		out.visibility = data.visibility;

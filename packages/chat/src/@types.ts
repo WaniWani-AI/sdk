@@ -9,6 +9,7 @@ import type {
 	ShowToolCalls,
 } from "./embed/config";
 import type { LocaleMessageOverrides, MessageOverrides } from "./i18n";
+import type { LinkTracking } from "./lib/link-tracking";
 import type { PreChatSuggestions } from "./lib/resolve-suggestions";
 import type { VisitorIdInput } from "./lib/visitor-context";
 
@@ -21,6 +22,7 @@ export type {
 } from "./embed/config";
 export type { Locale } from "./i18n";
 export type { LocaleMessageOverrides, MessageOverrides };
+export type { LinkTracking };
 export type { VisitorIdInput };
 
 export interface ChatTheme {
@@ -308,6 +310,11 @@ export interface ChatBaseProps {
 	 * shows its own title, or its name in words.
 	 */
 	toolLabels?: Record<string, string>;
+	/**
+	 * Query parameters added to the links in the conversation, such as UTM
+	 * parameters. Comes from the channel's link tracking settings.
+	 */
+	linkTracking?: LinkTracking;
 	/**
 	 * Skip fetching `/config` and `/tools` from the API on mount.
 	 * Use when the chat endpoint doesn't serve these routes (e.g. embed widgets

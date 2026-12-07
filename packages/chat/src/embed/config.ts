@@ -5,6 +5,7 @@
 import type { ChatTheme, DocumentUploadConfig } from "../@types";
 import type { Locale, LocaleMessageOverrides, MessageOverrides } from "../i18n";
 import { DEFAULT_API_URL } from "../lib/api-url";
+import type { LinkTracking } from "../lib/link-tracking";
 import type { VisitorIdInput } from "../lib/visitor-context";
 import type { VisibilityRules } from "./visibility";
 import type { WidgetEvent } from "./widget-events";
@@ -291,6 +292,11 @@ export interface EmbedConfig {
 	 * shows its own title, or its name in words.
 	 */
 	toolLabels?: Record<string, string>;
+	/**
+	 * Query parameters added to the links in the conversation. Comes from the
+	 * channel's link tracking settings in `/config`.
+	 */
+	linkTracking?: LinkTracking;
 	/** Title shown in the chat header. Defaults to `"Assistant"`. */
 	title?: string;
 	/**
