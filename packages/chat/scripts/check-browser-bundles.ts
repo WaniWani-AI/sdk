@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, resolve } from "node:path";
+import { constants, gzipSync } from "node:zlib";
 
 const dist = resolve(import.meta.dirname, "../dist");
 
@@ -98,6 +99,22 @@ if (chatBytes > CHAT_MAX_BYTES) {
 	process.exit(1);
 }
 
+// embed.js is what every page with the script tag downloads, CSS inlined
+// (this check runs after build:embed-css). The cap sits about 3% above its
+// size once the markdown renderer moved to embed-markdown.js (169,426 bytes
+// gzipped), so a dependency that adds weight fails the build. Raise it only
+// on purpose, in the PR that explains the extra bytes.
+const EMBED_MAX_GZIP_BYTES = 175_000;
+const embedGzipBytes = gzipSync(readFileSync(resolve(dist, "embed.js")), {
+	level: constants.Z_BEST_COMPRESSION,
+}).length;
+if (embedGzipBytes > EMBED_MAX_GZIP_BYTES) {
+	console.error(
+		`embed.js is ${embedGzipBytes} bytes gzipped, over its ${EMBED_MAX_GZIP_BYTES} cap.`,
+	);
+	process.exit(1);
+}
+
 // The browser talks to the agent only through the app's chat route, so a
 // customer's Content-Security-Policy needs the app's origin and nothing else.
 const RUNTIME_MARKERS = ["eveHost", "/eve/v1", "includeTailIndex"];
@@ -118,4 +135,6 @@ for (const file of shipped) {
 	}
 }
 
-console.log(`Browser bundles OK (${ENTRIES.join(", ")})`);
+console.log(
+	`Browser bundles OK (${ENTRIES.join(", ")}; embed.js ${embedGzipBytes} bytes gzipped)`,
+);
