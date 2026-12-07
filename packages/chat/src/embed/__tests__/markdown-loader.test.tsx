@@ -106,6 +106,20 @@ describe("embed-markdown.js loader", () => {
 		expect(addedScripts()).toHaveLength(3);
 	});
 
+	test("plain text mounts without loading the file", () => {
+		setMarkdownSource(ownScript(BUNDLE));
+		act(() => {
+			root.render(
+				createElement(Streamdown, {}, "Hi, I can help you compare plans."),
+			);
+		});
+
+		expect(
+			container.querySelector("[data-markdown='pending']")?.textContent,
+		).toBe("Hi, I can help you compare plans.");
+		expect(addedScripts()).toHaveLength(0);
+	});
+
 	test("shows plain text, then the renderer once the file registers it", () => {
 		setMarkdownSource(ownScript(BUNDLE));
 		act(() => {

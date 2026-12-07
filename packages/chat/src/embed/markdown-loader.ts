@@ -1,7 +1,9 @@
 // Loads embed-markdown.js, the markdown renderer that embed.js leaves out to
-// stay small. Until it arrives, replies render as plain text
-// (shims/streamdown-lazy.tsx). The file sits next to embed.js: same jsDelivr
-// version folder, or the same folder on a self-hosted install.
+// stay small. embed.ts starts the load on the visitor's first move toward the
+// chat (chat-intent.ts), and a reply that mounts first starts it too. Until
+// the file arrives, replies render as plain text (shims/streamdown-lazy.tsx).
+// The file sits next to embed.js: same jsDelivr version folder, or the same
+// folder on a self-hosted install.
 
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -87,18 +89,6 @@ export function loadMarkdownRenderer(): void {
 		script.remove();
 	});
 	(document.head ?? document.documentElement).appendChild(script);
-}
-
-/** Loads the renderer when the browser is idle, so the first reply has it. */
-export function preloadMarkdownRenderer(): void {
-	if (typeof window === "undefined") {
-		return;
-	}
-	if (typeof window.requestIdleCallback === "function") {
-		window.requestIdleCallback(loadMarkdownRenderer, { timeout: 5000 });
-	} else {
-		setTimeout(loadMarkdownRenderer, 2000);
-	}
 }
 
 /** Test hook: back to the state before any load. */
