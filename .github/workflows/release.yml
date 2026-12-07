@@ -28,9 +28,10 @@ name: Release
 # Only the two publish jobs get `id-token: write`, and neither runs a build: they
 # publish tarballs packed by a job that has no publish rights.
 #
-# No CDN purge step: the chat embed is served via the app.waniwani.ai/embed.js
-# loader, which resolves the latest version server-side and injects an
-# immutable version-pinned bundle.
+# The chat embed is served through the app.waniwani.ai/embed.js loader, which
+# resolves the newest @waniwani/chat 1.x and injects that exact version. After a
+# chat release on main, expire-embed-loader makes both app deployments pin the
+# new version at once instead of after their 5-minute cache.
 
 on:
   push:
@@ -184,6 +185,8 @@ jobs:
     permissions:
       contents: write # git tags and GitHub releases
       id-token: write # npm trusted publishing
+    outputs:
+      chat-version: ${{ steps.chat-version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -198,7 +201,8 @@ jobs:
 
       - run: bun install --frozen-lockfile --ignore-scripts
 
-      - uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      - id: publish
+        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
         env:
@@ -207,6 +211,59 @@ jobs:
           # publisher on npmjs.com. NPM_TOKEN is only for a package that has
           # none yet: npm cannot attach one before the first publish.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # Empty when this publish has no @waniwani/chat version.
+      - id: chat-version
+        if: steps.publish.outputs.published == 'true'
+        run: |
+          VERSION=$(jq -r '.[] | select(.name == "@waniwani/chat") | .version' <<< "$PUBLISHED")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        env:
+          PUBLISHED: ${{ steps.publish.outputs.published-packages }}
+
+  # /embed.js keeps the resolved chat version for 5 minutes on each app
+  # deployment. POST /api/embed/revalidate expires that cache and answers with
+  # the version the loader pins now. jsDelivr learns about a version some
+  # minutes after npm, so the job calls again every 30 seconds until both
+  # deployments pin the published version. Only main: the loader never pins a
+  # prerelease.
+  expire-embed-loader:
+    needs: publish
+    if: needs.publish.outputs.chat-version != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 20
+    steps:
+      - name: Expire /embed.js on app and eu.app
+        run: |
+          if [[ -z "$EMBED_RELEASE_SECRET" ]]; then
+            echo "::warning::The EMBED_RELEASE_SECRET secret is not set, so /embed.js pins @waniwani/chat@$VERSION only when its cache expires"
+            exit 0
+          fi
+          PENDING="app.waniwani.ai eu.app.waniwani.ai"
+          for ATTEMPT in $(seq 1 30); do
+            STILL=""
+            for HOST in $PENDING; do
+              PINNED=$(curl -sS --max-time 30 --fail-with-body -X POST "https://$HOST/api/embed/revalidate" \
+                -H "Authorization: Bearer $EMBED_RELEASE_SECRET" | jq -r '.version // .data.version // empty') || PINNED=""
+              if [[ "$PINNED" == "$VERSION" ]]; then
+                echo "::notice::https://$HOST/embed.js pins @waniwani/chat@$VERSION"
+              else
+                echo "Attempt $ATTEMPT: https://$HOST/embed.js pins ${PINNED:-an unknown version}"
+                STILL="$STILL $HOST"
+              fi
+            done
+            PENDING="$STILL"
+            if [[ -z "${PENDING// }" ]]; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::After 15 minutes,${PENDING} still did not pin @waniwani/chat@$VERSION. They pick it up when their 5-minute cache expires after jsDelivr has it."
+          exit 1
+        env:
+          VERSION: ${{ needs.publish.outputs.chat-version }}
+          EMBED_RELEASE_SECRET: ${{ secrets.EMBED_RELEASE_SECRET }}
 
   snapshot-pack:
     if: github.event_name == 'workflow_dispatch'
