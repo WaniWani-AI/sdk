@@ -19,6 +19,7 @@ import {
 	getOrCreateVisitorId,
 	setVisitorId,
 } from "../lib/visitor-context";
+import { createChatIntent } from "./chat-intent";
 import { ComposerChat, type ComposerChatHandle } from "./composer-chat";
 import type { EmbedConfig } from "./config";
 import { findScriptTag, parseConfigFromScript, resolveConfig } from "./config";
@@ -31,6 +32,7 @@ import {
 import { CHAT_CHROME_RESET, injectEmbedCss } from "./embed-css";
 import { FloatingChat, type FloatingChatHandle } from "./floating-chat";
 import { InlineChat, type InlineChatHandle } from "./inline-chat";
+import { loadMarkdownRenderer, setMarkdownSource } from "./markdown-loader";
 import { loadCachedConfig } from "./remote-config";
 import { createEmbedTrackClient, startEmbedServices } from "./services";
 import { isVisibleForPath } from "./visibility";
@@ -42,6 +44,9 @@ const OWN_SCRIPT =
 	document.currentScript instanceof HTMLScriptElement
 		? document.currentScript
 		: null;
+
+// embed-markdown.js sits next to this file, wherever it was served from.
+setMarkdownSource(OWN_SCRIPT);
 
 // ---------------------------------------------------------------------------
 // Global type augmentation
@@ -670,6 +675,20 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 		mounted = mountInline(config, options, scriptConfig, scriptEl);
 	}
 
+	// The visitor's first move toward the chat: a press, focus or key in one of
+	// its shadow roots, or a chat method the page calls. A reply that mounts
+	// before it (a restored conversation) loads the renderer on its own.
+	const intent = createChatIntent();
+	if (config.mode !== "off") {
+		for (const host of [hostElement, panelHostElement]) {
+			if (host?.shadowRoot) {
+				intent.watch(host.shadowRoot);
+			}
+		}
+		intent.onIntent(loadMarkdownRenderer);
+		mounted = withIntent(mounted, intent.fire);
+	}
+
 	const trackClient = createEmbedTrackClient(
 		config,
 		() => mounted.getSessionId(),
@@ -685,6 +704,7 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 		destroy: () => {
 			void trackClient.shutdown();
 			services.destroy();
+			intent.destroy();
 			mounted.destroy();
 		},
 	};
@@ -693,6 +713,33 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 	// once the channel's `/config` resolves, so it carries the channel's source.
 
 	return currentInstance;
+}
+
+/** Fires `onIntent` before each chat method a page calls to open, focus or send. */
+function withIntent(mounted: MountedEmbed, onIntent: () => void): MountedEmbed {
+	return {
+		...mounted,
+		open: () => {
+			onIntent();
+			mounted.open();
+		},
+		toggle: () => {
+			onIntent();
+			mounted.toggle();
+		},
+		focus: () => {
+			onIntent();
+			mounted.focus();
+		},
+		sendMessage: (text) => {
+			onIntent();
+			mounted.sendMessage(text);
+		},
+		sendMessageAndWait: (text) => {
+			onIntent();
+			return mounted.sendMessageAndWait(text);
+		},
+	};
 }
 
 function destroy(): void {

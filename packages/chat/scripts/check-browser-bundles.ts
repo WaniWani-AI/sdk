@@ -104,6 +104,7 @@ const RUNTIME_MARKERS = ["eveHost", "/eve/v1", "includeTailIndex"];
 const shipped = [
 	...reachable(resolve(dist, "index.js")),
 	resolve(dist, "embed.js"),
+	resolve(dist, "embed-markdown.js"),
 ];
 for (const file of shipped) {
 	const source = readFileSync(file, "utf8");

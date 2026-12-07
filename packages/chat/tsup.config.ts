@@ -19,6 +19,27 @@ const chatVersion: Record<string, string> = {
 	),
 };
 
+// Lighter stand-ins that both IIFE bundles (embed.js and embed-markdown.js)
+// share. The ESM build keeps the full dependencies: there they are external or
+// tree-shaken by the host's bundler.
+const iifeShims: Record<string, string> = {
+	// Node built-in → browser Web Crypto API
+	crypto: "./src/embed/shims/crypto.ts",
+	// Shiki (8 MB of syntax grammars) → no-op code plugin
+	"@streamdown/code": "./src/embed/shims/streamdown-code.ts",
+	// CJK line-break plugin → no-op
+	"@streamdown/cjk": "./src/embed/shims/streamdown-cjk.ts",
+	// Same join as the React build (see src/lib/utils.ts)
+	"tailwind-merge": "./src/embed/shims/tailwind-merge.ts",
+	// rehype-raw pulls in parse5 HTML parser (~100 KB) → passthrough
+	"rehype-raw": "./src/embed/shims/rehype-raw.ts",
+	// zod (~200 KB) → passthrough shim (schemas only validated server-side)
+	zod: "./src/embed/shims/zod.ts",
+	"zod/v4": "./src/embed/shims/zod.ts",
+	"zod/v3": "./src/embed/shims/zod.ts",
+	"zod/v4/core": "./src/embed/shims/zod.ts",
+};
+
 export default defineConfig([
 	// React components. platform "browser" keeps nanoid and streamdown → unified → vfile off their Node entries, which leak bare crypto/path/process/url imports.
 	// `@waniwani/core` is a private workspace package, so the code and the
@@ -72,27 +93,43 @@ export default defineConfig([
 			...chatVersion,
 		},
 		esbuildOptions(options) {
-			// Lighter alternatives for the embed IIFE bundle.
-			// The full deps are used in the ESM build (Next.js apps) where
-			// they're external / tree-shaken by the host bundler. For the
-			// self-contained IIFE we swap heavy deps with minimal shims.
 			options.alias = {
 				...options.alias,
-				// Node built-in → browser Web Crypto API
-				crypto: "./src/embed/shims/crypto.ts",
-				// Shiki (8 MB of syntax grammars) → no-op code plugin
-				"@streamdown/code": "./src/embed/shims/streamdown-code.ts",
-				// CJK line-break plugin → no-op
-				"@streamdown/cjk": "./src/embed/shims/streamdown-cjk.ts",
-				// Same join as the React build (see src/lib/utils.ts)
-				"tailwind-merge": "./src/embed/shims/tailwind-merge.ts",
-				// rehype-raw pulls in parse5 HTML parser (~100 KB) → passthrough
-				"rehype-raw": "./src/embed/shims/rehype-raw.ts",
-				// zod (~200 KB) → passthrough shim (schemas only validated server-side)
-				zod: "./src/embed/shims/zod.ts",
-				"zod/v4": "./src/embed/shims/zod.ts",
-				"zod/v3": "./src/embed/shims/zod.ts",
-				"zod/v4/core": "./src/embed/shims/zod.ts",
+				...iifeShims,
+				// The markdown renderer (about 80 KB gzipped) ships in
+				// embed-markdown.js, loaded when a reply needs it.
+				streamdown: "./src/embed/shims/streamdown-lazy.tsx",
+			};
+		},
+	},
+	// Markdown renderer for embed.js, loaded on demand
+	// (src/embed/markdown-loader.ts). It runs on the React of embed.js, so
+	// `react` resolves to the bridge, not to a second copy.
+	{
+		entry: { "embed-markdown": "src/embed/markdown.ts" },
+		format: ["iife"],
+		target: "es2020",
+		dts: false,
+		clean: false,
+		splitting: false,
+		sourcemap: false,
+		minify: true,
+		outDir: "dist",
+		noExternal: [/.*/],
+		outExtension() {
+			return { js: ".js" };
+		},
+		platform: "browser",
+		define: {
+			"process.env.NODE_ENV": '"production"',
+			...chatVersion,
+		},
+		esbuildOptions(options) {
+			options.alias = {
+				...options.alias,
+				...iifeShims,
+				react: "./src/embed/shims/bridge-react.cjs",
+				"react/jsx-runtime": "./src/embed/shims/bridge-jsx-runtime.cjs",
 			};
 		},
 	},

@@ -184,6 +184,7 @@ Bun.serve({
 					headers: { "Content-Type": "text/javascript" },
 				});
 			case "/embed.js":
+			case "/embed-markdown.js":
 			case "/styles.css":
 				return new Response(Bun.file(resolve(dist, url.pathname.slice(1))));
 			case "/__requests":
