@@ -45,6 +45,7 @@ it is the complete page index, always current, and cheap to read.
 | Add knowledge-base search | [/sdk/knowledge-base/overview](https://docs.waniwani.ai/sdk/knowledge-base/overview) |
 | Send an email from a tool or flow node | [/sdk/modules/email](https://docs.waniwani.ai/sdk/modules/email) |
 | Embed the chat widget (`@waniwani/chat`) | [/sdk/chat/embed](https://docs.waniwani.ai/sdk/chat/embed) (script tag), [/sdk/chat/react](https://docs.waniwani.ai/sdk/chat/react) |
+| Answer how big the chat script is or how it affects page speed | [/sdk/chat/performance](https://docs.waniwani.ai/sdk/chat/performance) (file sizes, load order, measured load times, caching) |
 | Read the exact tool contract a flow compiles to | [/sdk/reference/flow-tool-contract](https://docs.waniwani.ai/sdk/reference/flow-tool-contract) |
 | Tunnel a dev server for remote testing | [/sdk/guides/tunnel](https://docs.waniwani.ai/sdk/guides/tunnel) |
 | Use the CLI | [/sdk/cli/overview](https://docs.waniwani.ai/sdk/cli/overview) |
