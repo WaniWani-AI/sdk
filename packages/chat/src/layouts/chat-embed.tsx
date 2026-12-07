@@ -40,6 +40,7 @@ import { useTypingPlaceholder } from "../hooks/use-typing-placeholder";
 import { I18nProvider, type Messages, useTranslation } from "../i18n";
 import { copyText, formatTranscript } from "../lib/conversation-transcript";
 import { focusWithoutScroll } from "../lib/focus-without-scroll";
+import { tagAnchor } from "../lib/link-tracking";
 import { buildResourceEndpoint } from "../lib/resource-endpoint";
 import {
 	bearerToken,
@@ -112,6 +113,7 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 			enableThreadHistory = false,
 			showToolCalls = true,
 			toolLabels,
+			linkTracking,
 			initializing = false,
 			onScreen = true,
 			mode,
@@ -282,17 +284,34 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 			return () => observer.disconnect();
 		}, []);
 
-		// Delegated click listener on the messages scroller: reports every anchor click
-		// inside the conversation (markdown-rendered links) to the widget event
-		// emitter without customizing the markdown pipeline.
+		const linkTrackingRef = useRef(linkTracking);
+		linkTrackingRef.current = linkTracking;
+
+		// Delegated listeners on the messages scroller, so the markdown pipeline
+		// stays as it is. An anchor gets the channel's link tracking parameters
+		// before the browser reads its href: on pointerdown for a left, middle or
+		// right click (open, open in a new tab, copy link address), on focusin for
+		// the keyboard, and on click for anything else. The click then reports
+		// the tagged address as `link.clicked`.
 		useEffect(() => {
 			const scroller = scrollRef.current;
 			if (!scroller) {
 				return;
 			}
-			const onClick = (e: MouseEvent) => {
+			const anchorOf = (e: Event) => {
 				const target = e.target instanceof Element ? e.target : null;
-				const anchor = target?.closest("a");
+				return target?.closest("a") ?? null;
+			};
+			const tag = (e: Event) => {
+				const anchor = anchorOf(e);
+				const tracking = linkTrackingRef.current;
+				if (anchor && tracking) {
+					tagAnchor(anchor, tracking);
+				}
+				return anchor;
+			};
+			const onClick = (e: MouseEvent) => {
+				const anchor = tag(e);
 				if (anchor?.href) {
 					widgetEvents.emit({
 						name: "link.clicked",
@@ -300,8 +319,14 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 					});
 				}
 			};
+			scroller.addEventListener("pointerdown", tag);
+			scroller.addEventListener("focusin", tag);
 			scroller.addEventListener("click", onClick);
-			return () => scroller.removeEventListener("click", onClick);
+			return () => {
+				scroller.removeEventListener("pointerdown", tag);
+				scroller.removeEventListener("focusin", tag);
+				scroller.removeEventListener("click", onClick);
+			};
 		}, [widgetEvents]);
 
 		// A message the visitor just sent always comes into view, with a smooth
@@ -766,6 +791,7 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 								debug={debug}
 								showToolCalls={showToolCalls}
 								toolLabels={toolLabels}
+								linkTracking={linkTracking}
 								showTableToolbar={showTableToolbar}
 								toolDefinitions={engine.toolDefinitions}
 								messageClassNames={{

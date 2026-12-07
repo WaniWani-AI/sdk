@@ -264,6 +264,125 @@ describe("ChatEmbed widget events", () => {
 	});
 });
 
+describe("ChatEmbed link tracking", () => {
+	const linkTracking = {
+		allLinks:
+			"utm_source=example.fr&utm_medium=referral&utm_campaign=ai-app&utm_content={{page_url}}",
+		sameSiteLinks: "utm_source=chat",
+	};
+	const PAGE = encodeURIComponent("https://localhost/");
+
+	// The browser follows a link after the click has gone through every
+	// listener, so a document listener (the last one) sees the address it
+	// would open. It also cancels the navigation, which happy-dom would follow.
+	let hrefAtNavigation = "";
+	const onDocumentClick = (e: Event) => {
+		const anchor = (e.target as Element).closest("a");
+		hrefAtNavigation = anchor?.getAttribute("href") ?? "";
+		e.preventDefault();
+	};
+	beforeEach(() => {
+		// A test that lets happy-dom follow a link leaves the window on that page.
+		win.happyDOM.setURL("https://localhost/");
+		hrefAtNavigation = "";
+		document.addEventListener("click", onDocumentClick);
+	});
+	afterEach(() => {
+		document.removeEventListener("click", onDocumentClick);
+	});
+
+	function click(el: Element) {
+		el.dispatchEvent(
+			new MouseEvent("click", { bubbles: true, cancelable: true }),
+		);
+	}
+
+	function addAnchor(href: string) {
+		const scroller = document.querySelector('div[class*="ww:overflow-y-auto"]');
+		const anchor = document.createElement("a");
+		anchor.setAttribute("href", href);
+		anchor.textContent = "link";
+		scroller?.appendChild(anchor);
+		return anchor;
+	}
+
+	test("a click adds the parameters before navigation, and link.clicked reports the tagged address", async () => {
+		const { events } = await renderEmbed({ linkTracking });
+		const anchor = addAnchor("https://partner.com/offre?id=4");
+
+		await act(async () => {
+			click(anchor);
+		});
+
+		const tagged = `https://partner.com/offre?id=4&utm_source=example.fr&utm_medium=referral&utm_campaign=ai-app&utm_content=${PAGE}`;
+		expect(anchor.getAttribute("href")).toBe(tagged);
+		expect(hrefAtNavigation).toBe(tagged);
+		const clicks = events.filter((e) => e.name === "link.clicked");
+		expect(clicks).toHaveLength(1);
+		expect(clicks[0]).toMatchObject({ properties: { url: tagged } });
+	});
+
+	test("pointerdown and focusin tag the link before a middle click, a right click or the keyboard opens it", async () => {
+		await renderEmbed({ linkTracking });
+		const pointer = addAnchor("https://partner.com/a");
+		const keyboard = addAnchor("https://partner.com/b");
+
+		await act(async () => {
+			pointer.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+			keyboard.dispatchEvent(new Event("focusin", { bubbles: true }));
+		});
+
+		expect(pointer.getAttribute("href")).toStartWith(
+			"https://partner.com/a?utm_source=example.fr&",
+		);
+		expect(keyboard.getAttribute("href")).toStartWith(
+			"https://partner.com/b?utm_source=example.fr&",
+		);
+	});
+
+	test("a link to the page's own host gets sameSiteLinks, and tagging twice adds nothing more", async () => {
+		await renderEmbed({ linkTracking });
+		const anchor = addAnchor("/contact");
+
+		await act(async () => {
+			anchor.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+			click(anchor);
+		});
+
+		expect(anchor.getAttribute("href")).toBe(
+			"https://localhost/contact?utm_source=chat",
+		);
+	});
+
+	test("a mailto link and an in-page anchor stay as written", async () => {
+		await renderEmbed({ linkTracking });
+		const mail = addAnchor("mailto:contact@example.fr");
+		const hash = addAnchor("#faq");
+
+		await act(async () => {
+			click(mail);
+			click(hash);
+		});
+
+		expect(mail.getAttribute("href")).toBe("mailto:contact@example.fr");
+		expect(hash.getAttribute("href")).toBe("#faq");
+	});
+
+	test("link tracking that arrives after mount, with the remote config, applies to the next click", async () => {
+		const { render } = await renderEmbed();
+		const anchor = addAnchor("https://partner.com/a");
+		await render({ linkTracking });
+
+		await act(async () => {
+			click(anchor);
+		});
+
+		expect(anchor.getAttribute("href")).toStartWith(
+			"https://partner.com/a?utm_source=example.fr&",
+		);
+	});
+});
+
 function lifecycleTransport() {
 	const calls = { reset: 0, dispose: 0 };
 	const factory = () => ({

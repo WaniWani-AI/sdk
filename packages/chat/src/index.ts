@@ -9,6 +9,7 @@ export type {
 	ChatEmbedProps,
 	ChatHandle,
 	ChatTheme,
+	LinkTracking,
 	LocaleMessageOverrides,
 	MenuAction,
 	MessageOverrides,

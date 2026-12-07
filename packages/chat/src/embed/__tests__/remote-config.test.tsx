@@ -338,6 +338,42 @@ describe("fetchRemoteConfig — toolLabels", () => {
 	});
 });
 
+describe("fetchRemoteConfig — linkTracking", () => {
+	async function trackingFor(linkTracking: unknown) {
+		const { restore } = stubFetch({
+			success: true,
+			data: { welcomeMessage: null, linkTracking },
+		});
+		try {
+			return (await fetchRemoteConfig(API, "wwp_test")).linkTracking;
+		} finally {
+			restore();
+		}
+	}
+
+	test("keeps the channel's parameters", async () => {
+		expect(
+			await trackingFor({
+				allLinks:
+					"utm_source=example.fr&utm_medium=referral&utm_content={{page_url}}",
+				sameSiteLinks: "",
+			}),
+		).toEqual({
+			allLinks:
+				"utm_source=example.fr&utm_medium=referral&utm_content={{page_url}}",
+			sameSiteLinks: "",
+		});
+	});
+
+	test("leaves the field out when it adds nothing", async () => {
+		expect(await trackingFor(null)).toBeUndefined();
+		expect(await trackingFor(undefined)).toBeUndefined();
+		expect(
+			await trackingFor({ allLinks: "", sameSiteLinks: " " }),
+		).toBeUndefined();
+	});
+});
+
 async function partialFor(documentUpload: unknown) {
 	const { restore } = stubFetch({
 		success: true,

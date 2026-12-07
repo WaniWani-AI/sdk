@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { resultProducesWidget } from "./mcp-app-frame";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { isOpenableLink, resultProducesWidget } from "./mcp-app-frame";
 
 describe("resultProducesWidget", () => {
 	test("returns false for plain tool results with structured content but no widget metadata", () => {
@@ -43,4 +43,46 @@ describe("resultProducesWidget", () => {
 			}),
 		).toBe(false);
 	});
+});
+
+describe("isOpenableLink", () => {
+	// biome-ignore lint/suspicious/noExplicitAny: a minimal window for URL resolution
+	const g = globalThis as any;
+	const hadWindow = "window" in g;
+	const originalWindow = g.window;
+	beforeAll(() => {
+		g.window = { location: { href: "https://host.example/page" } };
+	});
+	afterAll(() => {
+		if (hadWindow) {
+			g.window = originalWindow;
+		} else {
+			delete g.window;
+		}
+	});
+
+	for (const url of [
+		"https://partner.example/a?b=1",
+		"http://partner.example/",
+		"/contact",
+		"mailto:contact@example.fr",
+		"tel:+33100000000",
+	]) {
+		test(`opens ${url}`, () => {
+			expect(isOpenableLink(url)).toBe(true);
+		});
+	}
+
+	for (const url of [
+		"javascript:alert(document.domain)",
+		" JavaScript:alert(1)",
+		"data:text/html,<script>alert(1)</script>",
+		"vbscript:msgbox(1)",
+		"file:///etc/passwd",
+		"http://exa mple.com/",
+	]) {
+		test(`refuses ${url}`, () => {
+			expect(isOpenableLink(url)).toBe(false);
+		});
+	}
 });
