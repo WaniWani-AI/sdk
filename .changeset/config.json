@@ -2,7 +2,6 @@
 	"$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
 	"changelog": ["@changesets/changelog-github", { "repo": "WaniWani-AI/sdk" }],
 	"access": "public",
-	"baseBranch": "beta",
 	"snapshot": { "useCalculatedVersion": true },
 	"___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH": {
 		"onlyUpdatePeerDependentsWhenOutOfRange": true
