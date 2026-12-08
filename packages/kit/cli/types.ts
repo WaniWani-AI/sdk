@@ -57,29 +57,6 @@ export interface App {
 	strayStyles: string[];
 }
 
-// --------------------------------------------------------------- the template
-
-/** A template resolved to a directory on disk, however it got there. */
-export interface Template {
-	dir: string;
-	source: string;
-	ref?: string;
-	sha?: string;
-	/** Served from `~/.cache/waniwani/templates/` rather than downloaded. */
-	cached?: boolean;
-	/** A local checkout, so there is no ref or sha to speak of. */
-	local?: boolean;
-	/** GitHub was unreachable and the newest cached copy was used instead. */
-	offline?: boolean;
-}
-
-/** A template's own exclusion list, from `waniwani.template.json`. */
-export interface TemplateManifest {
-	exclude?: string[];
-	buildExclude?: string[];
-	preserve?: string[];
-}
-
 // ----------------------------------------------------------------- generation
 
 /** Where a layout puts things, relative to the project root. */
@@ -93,7 +70,7 @@ export interface Layout {
 export type LayoutName = "build" | "eject";
 
 /**
- * One decision the runtime took on top of what the template declared.
+ * One decision the runtime took on top of what the project files declare.
  *
  * `from` absent means the entry was added rather than changed, `removed` means
  * it was dropped, and `conflict` means the app declared something the runtime
@@ -113,13 +90,13 @@ export interface GenerateResult {
 	outDir: string;
 	written: string[];
 	overrides: Override[];
-	fromTemplate: string[];
+	/** The project files copied into the output. */
+	fromProject: string[];
 	/** Top-level entries an in-place eject moved under `src/app/`. */
 	moved: string[];
-	manifest: boolean;
 }
 
-/** What a previous build recorded in `.template.json`. */
+/** What a previous build recorded in `.waniwani.json`. */
 export interface Provenance {
 	files?: string[];
 	views?: string[];
@@ -131,7 +108,7 @@ export interface Provenance {
  * A `package.json`, as much of one as this CLI reads.
  *
  * The index signature is what makes the spread in `generatePackageJson` honest:
- * the template's manifest is taken whole and only the fields below are touched.
+ * the project's manifest is taken whole and only the fields below are touched.
  */
 export interface PackageManifest {
 	name?: string;
@@ -176,7 +153,6 @@ export interface Report {
  * worth failing a build over, so it lands here and is ignored.
  */
 export interface Flags {
-	template?: string;
 	out?: string;
 	name?: string;
 	/** `init` only: where the app deploys, which decides its deploy config. */
@@ -197,13 +173,7 @@ export interface LineFilter {
 	flush(): void;
 }
 
-/**
- * One step of the framework's build, as its own step module describes them.
- *
- * Loaded by absolute path from outside the framework's `exports` map, so this
- * is a description of someone else's shape rather than a contract. `framework.ts`
- * checks it at runtime before trusting it.
- */
+/** One step of the production build, from `buildSteps()` in the runtime's `build.ts`. */
 export interface BuildStep {
 	label: string;
 	run?: () => unknown;

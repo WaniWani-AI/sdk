@@ -1,0 +1,1647 @@
+{
+  "initialize": {
+    "status": 200,
+    "payload": {
+      "result": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          },
+          "resources": {
+            "listChanged": true
+          }
+        },
+        "serverInfo": {
+          "name": "oney",
+          "title": "Oney — Split your payment",
+          "version": "0.0.0"
+        },
+        "instructions": "You help shoppers split a purchase into instalments with Oney.\n\nTONE: warm, plain French-retail English — never pushy, never jargon-heavy. Short sentences.\n\nRULES:\n- Never quote a monthly amount yourself. Call check_eligibility and let it do the arithmetic.\n- Never list the plans in text. Show the select-plan widget and let it render them.\n- Credit is a regulated product: never promise approval, and never skip the affordability line."
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    }
+  },
+  "initializeAsMcpAppsHost": {
+    "status": 200,
+    "payload": {
+      "result": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          },
+          "resources": {
+            "listChanged": true
+          }
+        },
+        "serverInfo": {
+          "name": "oney",
+          "title": "Oney — Split your payment",
+          "version": "0.0.0"
+        },
+        "instructions": "You help shoppers split a purchase into instalments with Oney.\n\nTONE: warm, plain French-retail English — never pushy, never jargon-heavy. Short sentences.\n\nRULES:\n- Never quote a monthly amount yourself. Call check_eligibility and let it do the arithmetic.\n- Never list the plans in text. Show the select-plan widget and let it render them.\n- Credit is a regulated product: never promise approval, and never skip the affordability line."
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    }
+  },
+  "ping": {
+    "status": 200,
+    "payload": {
+      "result": {},
+      "jsonrpc": "2.0",
+      "id": 1
+    }
+  },
+  "tools/list": {
+    "status": 200,
+    "payload": {
+      "result": {
+        "tools": [
+          {
+            "name": "search",
+            "title": "Search knowledge base",
+            "description": "Search the knowledge base and return the passages that match a query. Use this for general questions about the product or service — what it covers, pricing, eligibility, policy details, and the like. Answer only from the passages it returns, and if it returns none, say the knowledge base doesn't cover the question instead of answering from general knowledge. Do not use it for anything specific to this user's own account or records.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "description": "What to look up. The search is semantic, so the user's question in their own words works better than keywords."
+                },
+                "intent": {
+                  "description": "Brief summary of what the user wants and what prompted it, in their words. Send only on your first call to this app.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            },
+            "annotations": {
+              "title": "Search knowledge base",
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            },
+            "_meta": {
+              "openai/toolInvocation/invoking": "Searching the knowledge base",
+              "openai/toolInvocation/invoked": "Searched the knowledge base"
+            },
+            "outputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "results": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "heading": {
+                        "type": "string"
+                      },
+                      "content": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "Document the passage came from, when the app asks for sources.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "heading",
+                      "content"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Knowledge base passages matching the query, best first."
+                },
+                "answerText": {
+                  "type": "string",
+                  "description": "Formatted text answer assembled from the matching passages."
+                }
+              },
+              "required": [
+                "results",
+                "answerText"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "select-plan",
+            "title": "Choose an instalment plan",
+            "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "description": "Basket total in euros."
+                },
+                "merchant": {
+                  "description": "Merchant name, when known.",
+                  "type": "string"
+                },
+                "plans": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "Plan id, e.g. 'x3'."
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "Short label, e.g. '3×'."
+                      },
+                      "instalments": {
+                        "type": "number"
+                      },
+                      "monthly": {
+                        "type": "number",
+                        "description": "Amount due each month, in euros."
+                      },
+                      "fee": {
+                        "type": "number",
+                        "description": "Total fee in euros. 0 for interest-free plans."
+                      },
+                      "total": {
+                        "type": "number",
+                        "description": "Total repaid, in euros."
+                      },
+                      "tagline": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "instalments",
+                      "monthly",
+                      "fee",
+                      "total",
+                      "tagline"
+                    ]
+                  },
+                  "description": "Plans returned by check_eligibility, unmodified."
+                },
+                "selectedPlanId": {
+                  "description": "Pre-selected plan id. Leave unset unless the user already chose one.",
+                  "type": "string"
+                },
+                "intent": {
+                  "description": "Brief summary of what the user wants and what prompted it, in their words. Send only on your first call to this app.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "amount",
+                "plans"
+              ]
+            },
+            "annotations": {
+              "title": "Choose an instalment plan",
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "openWorldHint": false,
+              "idempotentHint": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            },
+            "_meta": {
+              "ui": {
+                "autoHeight": true,
+                "resourceUri": "ui://views/ext-apps/select-plan.html?v=<HASH>"
+              },
+              "ui/resourceUri": "ui://views/ext-apps/select-plan.html?v=<HASH>"
+            },
+            "outputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "description": "Basket total in euros."
+                },
+                "merchant": {
+                  "description": "Merchant name, when known.",
+                  "type": "string"
+                },
+                "plans": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "Plan id, e.g. 'x3'."
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "Short label, e.g. '3×'."
+                      },
+                      "instalments": {
+                        "type": "number"
+                      },
+                      "monthly": {
+                        "type": "number",
+                        "description": "Amount due each month, in euros."
+                      },
+                      "fee": {
+                        "type": "number",
+                        "description": "Total fee in euros. 0 for interest-free plans."
+                      },
+                      "total": {
+                        "type": "number",
+                        "description": "Total repaid, in euros."
+                      },
+                      "tagline": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "instalments",
+                      "monthly",
+                      "fee",
+                      "total",
+                      "tagline"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Plans returned by check_eligibility, unmodified."
+                },
+                "selectedPlanId": {
+                  "description": "Pre-selected plan id. Leave unset unless the user already chose one.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "amount",
+                "plans"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "check-eligibility",
+            "title": "Check instalment eligibility",
+            "description": "Work out which instalment plans a basket qualifies for, and what each one costs per month. Call this before showing any plans, and before quoting any figure — never do the arithmetic yourself. Takes the basket total in euros.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Basket total in euros, e.g. 249.90"
+                },
+                "country": {
+                  "default": "FR",
+                  "description": "Country the shopper is buying from.",
+                  "type": "string",
+                  "enum": [
+                    "FR",
+                    "ES",
+                    "PT"
+                  ]
+                },
+                "intent": {
+                  "description": "Brief summary of what the user wants and what prompted it, in their words. Send only on your first call to this app.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "amount"
+              ]
+            },
+            "annotations": {
+              "title": "Check instalment eligibility",
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "openWorldHint": false,
+              "idempotentHint": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            },
+            "_meta": {},
+            "outputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "eligible": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "plans": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "instalments": {
+                        "type": "number"
+                      },
+                      "monthly": {
+                        "type": "number"
+                      },
+                      "fee": {
+                        "type": "number"
+                      },
+                      "total": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "instalments",
+                      "monthly",
+                      "fee",
+                      "total"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "eligible",
+                "plans"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "split_payment",
+            "title": "Split a payment into instalments",
+            "description": "Guide a shopper through splitting a purchase into instalments. Use whenever someone asks to pay later, pay in instalments, spread the cost, or mentions Oney.\n\nThis tool runs a multi-step flow. Each call returns the flow's current status, the data for that step, and a `nextStep` field describing what the following call contains.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "start",
+                    "continue",
+                    "reset"
+                  ],
+                  "description": "\"start\" to begin the flow, \"continue\" to resume after a pause (interrupt or widget), \"reset\" to restart from the beginning with a correction to a previously-collected field"
+                },
+                "intent": {
+                  "description": "Required when action is \"start\". A brief summary of the user's goal for this flow, taken from what the user said rather than inferred.",
+                  "type": "string"
+                },
+                "context": {
+                  "description": "Optional when action is \"start\". The situation that led the user here — the page they are on, what they were doing, or what triggered the request. Omitted when there is nothing genuinely relevant to report.",
+                  "type": "string"
+                },
+                "stateUpdates": {
+                  "description": "Values for the flow's fields, keyed by the field names its responses give. For nested fields, use dot-paths like \"driver.name\".",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "sessionId": {
+                  "description": "Session identifier. If the response includes a `sessionId`, pass it back on every subsequent \"continue\" and \"reset\" call for this flow.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action"
+              ]
+            },
+            "annotations": {
+              "title": "Split a payment into instalments",
+              "readOnlyHint": true,
+              "openWorldHint": false,
+              "destructiveHint": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            },
+            "_meta": {},
+            "outputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "intro": {
+                  "description": "Present only on the session's first flow response. Deliver it at the very start of your next message, then never again.",
+                  "type": "object",
+                  "properties": {
+                    "verbatim": {
+                      "description": "Text to reproduce word for word, before anything else in the reply.",
+                      "type": "string"
+                    },
+                    "instructions": {
+                      "description": "How to write the introduction in your own words.",
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "interrupt",
+                    "widget",
+                    "complete",
+                    "error"
+                  ],
+                  "description": "Current flow status and the next action the assistant should take."
+                },
+                "question": {
+                  "description": "Single question to ask the user when status is interrupt.",
+                  "type": "string"
+                },
+                "field": {
+                  "description": "State field to fill with the user's answer on the next continue call.",
+                  "type": "string"
+                },
+                "fieldSchema": {
+                  "description": "JIT schema fragment for the single-question shorthand.",
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "enum",
+                        "string",
+                        "number",
+                        "boolean",
+                        "object",
+                        "array",
+                        "unknown"
+                      ]
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "optional": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                "suggestions": {
+                  "description": "Suggested answers for the single-question shorthand.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "questions": {
+                  "description": "Multiple questions to ask the user when status is interrupt.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string"
+                      },
+                      "field": {
+                        "type": "string"
+                      },
+                      "suggestions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "context": {
+                        "type": "string"
+                      },
+                      "fieldSchema": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "enum",
+                              "string",
+                              "number",
+                              "boolean",
+                              "object",
+                              "array",
+                              "unknown"
+                            ]
+                          },
+                          "values": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": false,
+                        "description": "JIT schema fragment for a state field — type, allowed values, and description."
+                      }
+                    },
+                    "required": [
+                      "question",
+                      "field"
+                    ],
+                    "additionalProperties": false,
+                    "description": "One question within a multi-question interrupt."
+                  }
+                },
+                "context": {
+                  "description": "Private instruction context for the assistant.",
+                  "type": "string"
+                },
+                "tool": {
+                  "description": "Widget tool to call when status is widget.",
+                  "type": "string"
+                },
+                "data": {
+                  "description": "Input data to pass to the widget tool.",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "description": {
+                  "description": "Instruction for rendering the requested widget.",
+                  "type": "string"
+                },
+                "interactive": {
+                  "description": "Whether the widget requires user interaction before continuing.",
+                  "type": "boolean"
+                },
+                "fields": {
+                  "description": "Every field the flow fills from the conversation, keyed the way stateUpdates takes them. Present once per conversation, on the first question or widget.",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "enum",
+                          "string",
+                          "number",
+                          "boolean",
+                          "object",
+                          "array",
+                          "unknown"
+                        ]
+                      },
+                      "values": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "optional": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false,
+                    "description": "JIT schema fragment for a state field — type, allowed values, and description."
+                  }
+                },
+                "sessionId": {
+                  "description": "Session identifier to pass on future continue and reset calls.",
+                  "type": "string"
+                },
+                "error": {
+                  "description": "Error message when status is error.",
+                  "type": "string"
+                },
+                "nextStep": {
+                  "description": "How to handle this response and what the next call to this tool contains. Scoped to the status returned above.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    }
+  },
+  "resources/list": {
+    "status": 200,
+    "payload": {
+      "result": {
+        "resources": [
+          {
+            "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+            "name": "select-plan",
+            "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text.",
+            "_meta": {
+              "ui": {
+                "csp": {
+                  "resourceDomains": [
+                    "<ORIGIN>",
+                    "https://fonts.googleapis.com",
+                    "https://fonts.gstatic.com"
+                  ],
+                  "connectDomains": [
+                    "<ORIGIN>"
+                  ],
+                  "baseUriDomains": [
+                    "<ORIGIN>"
+                  ]
+                },
+                "domain": "<ORIGIN>",
+                "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              },
+              "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+            }
+          }
+        ]
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    }
+  },
+  "resources/templates/list": {
+    "status": 200,
+    "payload": {
+      "result": {
+        "resourceTemplates": []
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    }
+  },
+  "prompts/list": {
+    "status": 200,
+    "payload": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "error": {
+        "code": -32601,
+        "message": "Method not found"
+      }
+    }
+  },
+  "resources/read": {
+    "select-plan listed": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<ORIGIN>",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan bare": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://views/ext-apps/select-plan.html",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<ORIGIN>",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan wrongVersion": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<ORIGIN>",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan legacyAppsSdk": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://views/apps-sdk/select-plan.html",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<ORIGIN>",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan legacyWidgetsExtApps": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://widgets/ext-apps/select-plan.html",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<ORIGIN>",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan legacyWidgetsAppsSdk": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://widgets/apps-sdk/select-plan.html",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<ORIGIN>",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan asClaude": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<HASH>.claudemcpcontent.com",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan asChatGPT": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "<ORIGIN>",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "<ORIGIN>"
+                    ],
+                    "baseUriDomains": [
+                      "<ORIGIN>"
+                    ]
+                  },
+                  "domain": "<ORIGIN>",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan proxied": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "contents": [
+            {
+              "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+              "mimeType": "text/html;profile=mcp-app",
+              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"https://apps.example.com/prefix\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('https://apps.example.com/prefix/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"https://apps.example.com/prefix/assets/assets/style-<HASH>.css\" />",
+              "_meta": {
+                "ui": {
+                  "csp": {
+                    "resourceDomains": [
+                      "https://apps.example.com",
+                      "https://fonts.googleapis.com",
+                      "https://fonts.gstatic.com"
+                    ],
+                    "connectDomains": [
+                      "https://apps.example.com"
+                    ],
+                    "baseUriDomains": [
+                      "https://apps.example.com"
+                    ]
+                  },
+                  "domain": "https://apps.example.com",
+                  "description": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+                },
+                "openai/widgetDescription": "Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. 'Here's how you could split it — pick whichever suits you.' The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text."
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    }
+  },
+  "tools/call": {
+    "search {}": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "MCP error -32602: Input validation error: Invalid arguments for tool search: Invalid input: expected string, received undefined at query"
+            }
+          ],
+          "isError": true
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "search example": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "openai/toolInvocation/invoking": "Searching the knowledge base",
+            "openai/toolInvocation/invoked": "Searched the knowledge base",
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Nothing in the knowledge base matched. Tell the user this isn't covered rather than answering from general knowledge."
+            }
+          ],
+          "structuredContent": {
+            "results": [],
+            "answerText": "Nothing in the knowledge base matched. Tell the user this isn't covered rather than answering from general knowledge."
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan {}": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "MCP error -32602: Input validation error: Invalid arguments for tool select-plan: Invalid input: expected number, received undefined at amount\nInvalid input: expected array, received undefined at plans"
+            }
+          ],
+          "isError": true
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "select-plan example": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "viewUUID": "<UUID>",
+            "ui/resourceUri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+            "ui": {
+              "autoHeight": true,
+              "resourceUri": "ui://views/ext-apps/select-plan.html?v=<HASH>"
+            },
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "The instalment picker is now on screen with 1 plans for €1. It renders every figure itself — do NOT repeat the plans, monthly amounts, or fees in text.\n\nWait for the user to pick a card or name a plan. When they do, confirm it in one short sentence and add the affordability line: \"Borrowing money costs money too. Check your repayment capacity before you commit.\""
+            }
+          ],
+          "structuredContent": {
+            "amount": 1,
+            "plans": [
+              {
+                "id": "x",
+                "label": "x",
+                "instalments": 1,
+                "monthly": 1,
+                "fee": 1,
+                "total": 1,
+                "tagline": "x"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "check-eligibility {}": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "MCP error -32602: Input validation error: Invalid arguments for tool check-eligibility: Invalid input: expected number, received undefined at amount"
+            }
+          ],
+          "isError": true
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "check-eligibility example": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"eligible\": false,\n  \"reason\": \"Baskets under €50 cannot be split.\",\n  \"plans\": []\n}"
+            }
+          ],
+          "structuredContent": {
+            "eligible": false,
+            "reason": "Baskets under €50 cannot be split.",
+            "plans": []
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "split_payment {}": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "MCP error -32602: Input validation error: Invalid arguments for tool split_payment: Invalid option: expected one of \"start\"|\"continue\"|\"reset\" at action"
+            }
+          ],
+          "isError": true
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "split_payment example": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "waniwani/sessionId": "<UUID>",
+            "waniwani/suggestions": {
+              "suggestions": []
+            },
+            "waniwani/flow": {
+              "flowId": "split_payment",
+              "nodesVisited": [
+                {
+                  "id": "ask_amount",
+                  "at": "<TIME>"
+                }
+              ]
+            },
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch",
+              "sessionId": "<UUID>"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"status\": \"interrupt\",\n  \"question\": \"How much is the basket?\",\n  \"field\": \"amount\",\n  \"fieldSchema\": {\n    \"type\": \"number\",\n    \"description\": \"Basket total in euros. Extract any figure the shopper mentions.\"\n  },\n  \"context\": \"Open warmly and ask ONE question: how much they're looking to split. Do not list plans, do not quote figures, do not ask for anything else yet.\\n\\nIf they mention a country or currency, extract country too.\",\n  \"sessionId\": \"<UUID>\",\n  \"fields\": {\n    \"amount\": {\n      \"type\": \"number\",\n      \"description\": \"Basket total in euros. Extract any figure the shopper mentions.\"\n    },\n    \"country\": {\n      \"type\": \"enum\",\n      \"description\": \"Country the shopper is buying from. Default to FR unless they say otherwise.\",\n      \"values\": [\n        \"FR\",\n        \"ES\",\n        \"PT\"\n      ]\n    },\n    \"selectedPlanId\": {\n      \"type\": \"string\",\n      \"description\": \"The plan the shopper picked from the widget. Do NOT set this yourself.\"\n    }\n  },\n  \"nextStep\": \"`fields` lists every field this flow fills from the conversation, keyed the way `stateUpdates` takes them. It appears once per conversation. Whenever the user states a value for a listed field, in any message, send it once in `stateUpdates` on your next call to this flow, matching its `type` and enum `values`. The flow fills those fields and skips the questions that would ask them.\\nThe flow is paused on the user.\\n- One question: ask `question`, and return the answer as `stateUpdates` keyed by `field`.\\n- Several questions: ask every entry of `questions` in a single conversational message, then return all the answers keyed by their own `field`.\\n- A question the user already answered earlier in the conversation is not asked again: send that answer. When every question is answered this way, resume right away.\\n- `fieldSchema`, when present, describes the accepted value: match enum `values` exactly, send a number for `type: \\\"number\\\"`.\\n- `context`, when present, shapes your wording and is not shown to the user.\\nResume with `action: \\\"continue\\\"`, sending the answers to these questions as the user gave them, plus any other field listed in `fields` that the user has stated and you have not sent yet. Anything they left unanswered stays out and the flow asks again.\\nTo change a field the user already answered (\\\"actually my email is X\\\"), call `action: \\\"reset\\\"` with the corrected `stateUpdates`. The flow restarts with every existing answer preserved and filled steps skipped, and may take a different path if the corrected value affects routing. The question on the table is a `continue`, not a `reset`.\\n`sessionId` comes back on every `continue` and `reset` call for this flow.\"\n}"
+            }
+          ],
+          "structuredContent": {
+            "status": "interrupt",
+            "question": "How much is the basket?",
+            "field": "amount",
+            "fieldSchema": {
+              "type": "number",
+              "description": "Basket total in euros. Extract any figure the shopper mentions."
+            },
+            "context": "Open warmly and ask ONE question: how much they're looking to split. Do not list plans, do not quote figures, do not ask for anything else yet.\n\nIf they mention a country or currency, extract country too.",
+            "sessionId": "<UUID>",
+            "fields": {
+              "amount": {
+                "type": "number",
+                "description": "Basket total in euros. Extract any figure the shopper mentions."
+              },
+              "country": {
+                "type": "enum",
+                "description": "Country the shopper is buying from. Default to FR unless they say otherwise.",
+                "values": [
+                  "FR",
+                  "ES",
+                  "PT"
+                ]
+              },
+              "selectedPlanId": {
+                "type": "string",
+                "description": "The plan the shopper picked from the widget. Do NOT set this yourself."
+              }
+            },
+            "nextStep": "`fields` lists every field this flow fills from the conversation, keyed the way `stateUpdates` takes them. It appears once per conversation. Whenever the user states a value for a listed field, in any message, send it once in `stateUpdates` on your next call to this flow, matching its `type` and enum `values`. The flow fills those fields and skips the questions that would ask them.\nThe flow is paused on the user.\n- One question: ask `question`, and return the answer as `stateUpdates` keyed by `field`.\n- Several questions: ask every entry of `questions` in a single conversational message, then return all the answers keyed by their own `field`.\n- A question the user already answered earlier in the conversation is not asked again: send that answer. When every question is answered this way, resume right away.\n- `fieldSchema`, when present, describes the accepted value: match enum `values` exactly, send a number for `type: \"number\"`.\n- `context`, when present, shapes your wording and is not shown to the user.\nResume with `action: \"continue\"`, sending the answers to these questions as the user gave them, plus any other field listed in `fields` that the user has stated and you have not sent yet. Anything they left unanswered stays out and the flow asks again.\nTo change a field the user already answered (\"actually my email is X\"), call `action: \"reset\"` with the corrected `stateUpdates`. The flow restarts with every existing answer preserved and filled steps skipped, and may take a different path if the corrected value affects routing. The question on the table is a `continue`, not a `reset`.\n`sessionId` comes back on every `continue` and `reset` call for this flow."
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "0 check-eligibility": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"eligible\": true,\n  \"plans\": [\n    {\n      \"id\": \"x3\",\n      \"instalments\": 3,\n      \"monthly\": 83.3,\n      \"fee\": 0,\n      \"total\": 249.9\n    },\n    {\n      \"id\": \"x4\",\n      \"instalments\": 4,\n      \"monthly\": 63.66,\n      \"fee\": 4.75,\n      \"total\": 254.65\n    },\n    {\n      \"id\": \"x10\",\n      \"instalments\": 10,\n      \"monthly\": 26.21,\n      \"fee\": 12.25,\n      \"total\": 262.15\n    }\n  ]\n}"
+            }
+          ],
+          "structuredContent": {
+            "eligible": true,
+            "plans": [
+              {
+                "id": "x3",
+                "instalments": 3,
+                "monthly": 83.3,
+                "fee": 0,
+                "total": 249.9
+              },
+              {
+                "id": "x4",
+                "instalments": 4,
+                "monthly": 63.66,
+                "fee": 4.75,
+                "total": 254.65
+              },
+              {
+                "id": "x10",
+                "instalments": 10,
+                "monthly": 26.21,
+                "fee": 12.25,
+                "total": 262.15
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "1 check-eligibility": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"eligible\": false,\n  \"reason\": \"Baskets under €50 cannot be split.\",\n  \"plans\": []\n}"
+            }
+          ],
+          "structuredContent": {
+            "eligible": false,
+            "reason": "Baskets under €50 cannot be split.",
+            "plans": []
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "2 select-plan": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "viewUUID": "<UUID>",
+            "ui/resourceUri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
+            "ui": {
+              "autoHeight": true,
+              "resourceUri": "ui://views/ext-apps/select-plan.html?v=<HASH>"
+            },
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "The instalment picker is now on screen with 1 plans for €249.9. It renders every figure itself — do NOT repeat the plans, monthly amounts, or fees in text.\n\nWait for the user to pick a card or name a plan. When they do, confirm it in one short sentence and add the affordability line: \"Borrowing money costs money too. Check your repayment capacity before you commit.\""
+            }
+          ],
+          "structuredContent": {
+            "amount": 249.9,
+            "merchant": "Boulanger",
+            "plans": [
+              {
+                "id": "x3",
+                "label": "3×",
+                "instalments": 3,
+                "monthly": 83.3,
+                "fee": 0,
+                "total": 249.9,
+                "tagline": "Interest free"
+              }
+            ]
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "3 split_payment": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "_meta": {
+            "waniwani/sessionId": "<UUID>",
+            "waniwani/suggestions": {
+              "suggestions": []
+            },
+            "waniwani/flow": {
+              "flowId": "split_payment",
+              "nodesVisited": [
+                {
+                  "id": "ask_amount",
+                  "at": "<TIME>"
+                }
+              ]
+            },
+            "waniwani/widget": {
+              "endpoint": "http://127.0.0.1:<PORT>/api/mcp/events/v2/batch",
+              "sessionId": "<UUID>"
+            }
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"status\": \"interrupt\",\n  \"question\": \"How much is the basket?\",\n  \"field\": \"amount\",\n  \"fieldSchema\": {\n    \"type\": \"number\",\n    \"description\": \"Basket total in euros. Extract any figure the shopper mentions.\"\n  },\n  \"context\": \"Open warmly and ask ONE question: how much they're looking to split. Do not list plans, do not quote figures, do not ask for anything else yet.\\n\\nIf they mention a country or currency, extract country too.\",\n  \"sessionId\": \"<UUID>\",\n  \"fields\": {\n    \"amount\": {\n      \"type\": \"number\",\n      \"description\": \"Basket total in euros. Extract any figure the shopper mentions.\"\n    },\n    \"country\": {\n      \"type\": \"enum\",\n      \"description\": \"Country the shopper is buying from. Default to FR unless they say otherwise.\",\n      \"values\": [\n        \"FR\",\n        \"ES\",\n        \"PT\"\n      ]\n    },\n    \"selectedPlanId\": {\n      \"type\": \"string\",\n      \"description\": \"The plan the shopper picked from the widget. Do NOT set this yourself.\"\n    }\n  },\n  \"nextStep\": \"`fields` lists every field this flow fills from the conversation, keyed the way `stateUpdates` takes them. It appears once per conversation. Whenever the user states a value for a listed field, in any message, send it once in `stateUpdates` on your next call to this flow, matching its `type` and enum `values`. The flow fills those fields and skips the questions that would ask them.\\nThe flow is paused on the user.\\n- One question: ask `question`, and return the answer as `stateUpdates` keyed by `field`.\\n- Several questions: ask every entry of `questions` in a single conversational message, then return all the answers keyed by their own `field`.\\n- A question the user already answered earlier in the conversation is not asked again: send that answer. When every question is answered this way, resume right away.\\n- `fieldSchema`, when present, describes the accepted value: match enum `values` exactly, send a number for `type: \\\"number\\\"`.\\n- `context`, when present, shapes your wording and is not shown to the user.\\nResume with `action: \\\"continue\\\"`, sending the answers to these questions as the user gave them, plus any other field listed in `fields` that the user has stated and you have not sent yet. Anything they left unanswered stays out and the flow asks again.\\nTo change a field the user already answered (\\\"actually my email is X\\\"), call `action: \\\"reset\\\"` with the corrected `stateUpdates`. The flow restarts with every existing answer preserved and filled steps skipped, and may take a different path if the corrected value affects routing. The question on the table is a `continue`, not a `reset`.\\n`sessionId` comes back on every `continue` and `reset` call for this flow.\"\n}"
+            }
+          ],
+          "structuredContent": {
+            "status": "interrupt",
+            "question": "How much is the basket?",
+            "field": "amount",
+            "fieldSchema": {
+              "type": "number",
+              "description": "Basket total in euros. Extract any figure the shopper mentions."
+            },
+            "context": "Open warmly and ask ONE question: how much they're looking to split. Do not list plans, do not quote figures, do not ask for anything else yet.\n\nIf they mention a country or currency, extract country too.",
+            "sessionId": "<UUID>",
+            "fields": {
+              "amount": {
+                "type": "number",
+                "description": "Basket total in euros. Extract any figure the shopper mentions."
+              },
+              "country": {
+                "type": "enum",
+                "description": "Country the shopper is buying from. Default to FR unless they say otherwise.",
+                "values": [
+                  "FR",
+                  "ES",
+                  "PT"
+                ]
+              },
+              "selectedPlanId": {
+                "type": "string",
+                "description": "The plan the shopper picked from the widget. Do NOT set this yourself."
+              }
+            },
+            "nextStep": "`fields` lists every field this flow fills from the conversation, keyed the way `stateUpdates` takes them. It appears once per conversation. Whenever the user states a value for a listed field, in any message, send it once in `stateUpdates` on your next call to this flow, matching its `type` and enum `values`. The flow fills those fields and skips the questions that would ask them.\nThe flow is paused on the user.\n- One question: ask `question`, and return the answer as `stateUpdates` keyed by `field`.\n- Several questions: ask every entry of `questions` in a single conversational message, then return all the answers keyed by their own `field`.\n- A question the user already answered earlier in the conversation is not asked again: send that answer. When every question is answered this way, resume right away.\n- `fieldSchema`, when present, describes the accepted value: match enum `values` exactly, send a number for `type: \"number\"`.\n- `context`, when present, shapes your wording and is not shown to the user.\nResume with `action: \"continue\"`, sending the answers to these questions as the user gave them, plus any other field listed in `fields` that the user has stated and you have not sent yet. Anything they left unanswered stays out and the flow asks again.\nTo change a field the user already answered (\"actually my email is X\"), call `action: \"reset\"` with the corrected `stateUpdates`. The flow restarts with every existing answer preserved and filled steps skipped, and may take a different path if the corrected value affects routing. The question on the table is a `continue`, not a `reset`.\n`sessionId` comes back on every `continue` and `reset` call for this flow."
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    "unknown tool": {
+      "status": 200,
+      "payload": {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "MCP error -32602: Tool no-such-tool not found"
+            }
+          ],
+          "isError": true
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    }
+  },
+  "http": {
+    "GET /mcp": {
+      "status": 405,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "WWW-Authenticate"
+      },
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Method not allowed.\"},\"id\":null}"
+    },
+    "DELETE /mcp": {
+      "status": 405,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "WWW-Authenticate"
+      },
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Method not allowed.\"},\"id\":null}"
+    },
+    "OPTIONS /mcp": {
+      "status": 204,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+        "access-control-expose-headers": "WWW-Authenticate",
+        "vary": "Access-Control-Request-Headers"
+      },
+      "body": ""
+    },
+    "OPTIONS /mcp from a browser client": {
+      "status": 204,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+        "access-control-allow-headers": "content-type, mcp-protocol-version, authorization",
+        "access-control-expose-headers": "WWW-Authenticate",
+        "vary": "Access-Control-Request-Headers"
+      },
+      "body": ""
+    },
+    "POST /mcp with origin": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "WWW-Authenticate"
+      },
+      "body": "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":1}"
+    },
+    "POST /mcp bad json": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32603,\"message\":\"Internal server error\"},\"id\":null}"
+    },
+    "GET /docs": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=300",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Oney — Split your payment · MCP documentation</title>\n<style>\n:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--muted:#5f6368;--line:#e3e3e3;--card:#fafafa;--code:#f1f1f1;--accent:#2d5bd7;--warn:#b3261e}\n@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--muted:#a0a4a8;--line:#2e2e2e;--card:#1a1a1a;--code:#262626;--accent:#8ab0ff;--warn:#f2b8b5}}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,\"Segoe UI\",sans-serif}\nmain{max-width:880px;margin:0 auto;padding:40px 16px 64px}\nh1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}h3{font-size:17px;margin:0 0 4px}\na{color:var(--accent)}\ncode,pre{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}\ncode{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}\npre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;margin:8px 0}\npre code{background:none;padding:0}\n.muted,.meta{color:var(--muted)}\n.text{white-space:pre-wrap}\narticle{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0}\n.badge{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-left:4px}\n.badge-destructive{color:var(--warn);border-color:currentColor}\n.params{overflow-x:auto;margin-top:8px}\ntable{width:100%;border-collapse:collapse;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 10px 6px 0;border-top:1px solid var(--line)}\nth{font-weight:600;border-top:none}\ntd code{overflow-wrap:normal}\ntd:first-child code{white-space:nowrap}\nnav ul{margin:8px 0 0;padding-left:20px}\nol li{margin:4px 0}\nfooter{margin-top:48px;font-size:13px}\n</style>\n</head>\n<body>\n<main>\n<header>\n<h1>Oney — Split your payment</h1>\n<p class=\"meta\"><code>oney</code> version 0.0.0</p>\n</header>\n<section>\n<h2>Connect</h2>\n<p>Add this URL to your AI client as a remote MCP server. In Claude, open Customize, then Connectors, and choose Add custom connector. ChatGPT and other MCP clients take the same URL.</p>\n<pre><code><ORIGIN>/mcp</code></pre>\n<p><strong>Sign-in:</strong> none. The server answers without an account or an API key.</p>\n<p class=\"muted\">Transport: Streamable HTTP, with JSON-RPC requests sent as <code>POST</code>.</p>\n</section>\n\n<section>\n<h2>How it works</h2>\n<ol>\n<li>Add the server to your AI client with the URL above.</li>\n<li>Ask for what you need in plain language. The assistant reads the tools listed below and calls the one that fits.</li>\n<li>The answer comes back in the conversation. Widgets show an interactive view in clients that support MCP Apps, such as ChatGPT and Claude. A flow takes you through a longer task one question at a time, and the assistant keeps track of your answers.</li>\n</ol>\n</section>\n<section>\n<h2>Overview</h2>\n<p class=\"text\">You help shoppers split a purchase into instalments with Oney.\n\nTONE: warm, plain French-retail English — never pushy, never jargon-heavy. Short sentences.\n\nRULES:\n- Never quote a monthly amount yourself. Call check_eligibility and let it do the arithmetic.\n- Never list the plans in text. Show the select-plan widget and let it render them.\n- Credit is a regulated product: never promise approval, and never skip the affordability line.</p>\n</section>\n<nav>\n<h2>Contents</h2>\n<ul>\n<li>Tools (1)<ul><li><a href=\"#tool-check-eligibility\">Check instalment eligibility</a></li></ul></li>\n<li>Widgets (1)<ul><li><a href=\"#widget-select-plan\">Choose an instalment plan</a></li></ul></li>\n<li>Flows (1)<ul><li><a href=\"#flow-split_payment\">Split a payment into instalments</a></li></ul></li>\n</ul>\n</nav>\n\n<section>\n<h2>Tools</h2>\n\n<article id=\"tool-check-eligibility\">\n<h3>Check instalment eligibility</h3>\n<p class=\"meta\"><code>check-eligibility</code> <span class=\"badge badge-read-only\">read-only</span></p>\n<p class=\"text\">Work out which instalment plans a basket qualifies for, and what each one costs per month. Call this before showing any plans, and before quoting any figure — never do the arithmetic yourself. Takes the basket total in euros.</p>\n<div class=\"params\"><table>\n<thead><tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>\n<tbody>\n<tr><td><code>amount</code></td><td><code>number</code></td><td>yes</td><td>Basket total in euros, e.g. 249.90</td></tr>\n<tr><td><code>country</code></td><td><code>&quot;FR&quot; | &quot;ES&quot; | &quot;PT&quot;</code></td><td>no</td><td>Country the shopper is buying from. <span class=\"muted\">Default: <code>&quot;FR&quot;</code></span></td></tr>\n</tbody>\n</table></div>\n</article>\n</section>\n<section>\n<h2>Widgets</h2>\n\n<article id=\"widget-select-plan\">\n<h3>Choose an instalment plan</h3>\n<p class=\"meta\"><code>select-plan</code> <span class=\"badge badge-read-only\">read-only</span></p>\n<p class=\"text\">Show the instalment plan picker. Call this once check_eligibility has returned plans, passing them straight through. Frame it in one warm sentence before calling, e.g. &#39;Here&#39;s how you could split it — pick whichever suits you.&#39; The widget renders every figure itself: do NOT list the plans, monthly amounts, or fees in text.</p>\n<div class=\"params\"><table>\n<thead><tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>\n<tbody>\n<tr><td><code>amount</code></td><td><code>number</code></td><td>yes</td><td>Basket total in euros.</td></tr>\n<tr><td><code>merchant</code></td><td><code>string</code></td><td>no</td><td>Merchant name, when known.</td></tr>\n<tr><td><code>plans</code></td><td><code>object[]</code></td><td>yes</td><td>Plans returned by check_eligibility, unmodified.</td></tr>\n<tr><td><code>plans[].id</code></td><td><code>string</code></td><td>yes</td><td>Plan id, e.g. &#39;x3&#39;.</td></tr>\n<tr><td><code>plans[].label</code></td><td><code>string</code></td><td>yes</td><td>Short label, e.g. &#39;3×&#39;.</td></tr>\n<tr><td><code>plans[].instalments</code></td><td><code>number</code></td><td>yes</td><td></td></tr>\n<tr><td><code>plans[].monthly</code></td><td><code>number</code></td><td>yes</td><td>Amount due each month, in euros.</td></tr>\n<tr><td><code>plans[].fee</code></td><td><code>number</code></td><td>yes</td><td>Total fee in euros. 0 for interest-free plans.</td></tr>\n<tr><td><code>plans[].total</code></td><td><code>number</code></td><td>yes</td><td>Total repaid, in euros.</td></tr>\n<tr><td><code>plans[].tagline</code></td><td><code>string</code></td><td>yes</td><td></td></tr>\n<tr><td><code>selectedPlanId</code></td><td><code>string</code></td><td>no</td><td>Pre-selected plan id. Leave unset unless the user already chose one.</td></tr>\n</tbody>\n</table></div>\n</article>\n</section>\n<section>\n<h2>Flows</h2>\n\n<article id=\"flow-split_payment\">\n<h3>Split a payment into instalments</h3>\n<p class=\"meta\"><code>split_payment</code> <span class=\"badge badge-read-only\">read-only</span></p>\n<p class=\"text\">Guide a shopper through splitting a purchase into instalments. Use whenever someone asks to pay later, pay in instalments, spread the cost, or mentions Oney.\n\nThis tool runs a multi-step flow. Each call returns the flow&#39;s current status, the data for that step, and a `nextStep` field describing what the following call contains.</p>\n\n</article>\n</section>\n<footer class=\"muted\">Generated from the definitions this server registers.</footer>\n</main>\n</body>\n</html>\n"
+    },
+    "GET /favicon.svg": {
+      "status": 200,
+      "headers": {
+        "content-type": "image/svg+xml; charset=utf-8",
+        "cache-control": "public, max-age=86400",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\" rx=\"7\" fill=\"#81bc00\"/><circle cx=\"16\" cy=\"16\" r=\"7\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\"/></svg>"
+    },
+    "GET /favicon.ico": {
+      "status": 302,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "public, max-age=86400",
+        "location": "/favicon.svg",
+        "vary": "Accept"
+      },
+      "body": "Found. Redirecting to /favicon.svg"
+    },
+    "GET /": {
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /</pre>\n</body>\n</html>\n"
+    },
+    "GET /nope": {
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /nope</pre>\n</body>\n</html>\n"
+    },
+    "GET /.well-known/oauth-protected-resource": {
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /.well-known/oauth-protected-resource</pre>\n</body>\n</html>\n"
+    },
+    "GET /.well-known/oauth-authorization-server": {
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /.well-known/oauth-authorization-server</pre>\n</body>\n</html>\n"
+    },
+    "GET /.well-known/openai-apps-challenge": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "access-control-allow-origin": "*"
+      },
+      "body": "tok"
+    },
+    "GET /assets/assets/select-plan-<HASH>.js": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/javascript; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=0"
+      },
+      "body": "<bytes>"
+    },
+    "OPTIONS /assets/assets/select-plan-<HASH>.js": {
+      "status": 204,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+        "vary": "Access-Control-Request-Headers"
+      },
+      "body": ""
+    },
+    "GET /assets/assets/style-<HASH>.css": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/css; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=0"
+      },
+      "body": "<bytes>"
+    },
+    "OPTIONS /assets/assets/style-<HASH>.css": {
+      "status": 204,
+      "headers": {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+        "vary": "Access-Control-Request-Headers"
+      },
+      "body": ""
+    },
+    "GET /assets/missing.js": {
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "content-security-policy": "default-src 'none'",
+        "x-content-type-options": "nosniff"
+      },
+      "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /assets/missing.js</pre>\n</body>\n</html>\n"
+    }
+  }
+}

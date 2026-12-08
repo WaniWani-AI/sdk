@@ -20,7 +20,7 @@
  * Piped, on CI, or under `--yes`, nothing is asked and the defaults stand.
  *
  *   --name <name>    the MCP server name, default the directory name
- *   --host <host>    where it deploys: vercel, alpic, container, none
+ *   --host <host>    where it deploys: vercel, container, none
  *   --minimal        config and one tool, no widget
  *   --yes            take every default, ask nothing
  *   --no-install     skip the dependency install
@@ -281,7 +281,7 @@ and it stays out of git.
  * scaffold's contribution into what is there, and `keep` leaves it untouched.
  */
 /** Where an app deploys, which decides the one config file the repo carries. */
-export type HostId = "vercel" | "alpic" | "container" | "none";
+export type HostId = "vercel" | "container" | "none";
 
 interface Host {
 	id: HostId;
@@ -307,8 +307,8 @@ interface Host {
  * writes — both would then go stale against a kit that moved on. This one key is
  * a fact about the project rather than about the build, so it never changes.
  *
- * Alpic and a container image both read their config from the generated project,
- * which the build regenerates, so neither leaves anything tracked behind.
+ * A container image reads its Dockerfile from the generated project, which the
+ * build regenerates, so it leaves nothing tracked behind.
  */
 const HOSTS: Host[] = [
 	{
@@ -322,12 +322,6 @@ const HOSTS: Host[] = [
 		label: "Docker",
 		note: "Dockerfile comes from the build",
 		deploy: ["waniwani build", "docker build .waniwani"],
-	},
-	{
-		id: "alpic",
-		label: "Alpic",
-		note: "alpic.json comes from the build",
-		deploy: ["waniwani build", "cd .waniwani && alpic deploy"],
 	},
 	{
 		id: "none",
@@ -568,8 +562,18 @@ export async function init(
 				? (await askOne("What should it come with?", CONTENTS)) === "tool"
 				: false;
 
+	// A host the kit generates nothing for is refused before a file is written,
+	// rather than read as the default one.
+	if (typeof flags.host === "string" && !HOSTS.some((option) => option.id === flags.host)) {
+		throw new Error(
+			`--host must be ${HOSTS.map((option) => option.id)
+				.join(", ")
+				.replace(/, (?=[^,]*$)/, " or ")}`,
+		);
+	}
+
 	// Asked rather than assumed, because the answer decides whether the repo
-	// carries a deploy file at all, and because seeing the four options is how
+	// carries a deploy file at all, and because seeing the three options is how
 	// someone learns the app is not tied to one host.
 	const host: HostId =
 		typeof flags.host === "string"

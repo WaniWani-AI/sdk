@@ -347,7 +347,7 @@ This provides type-safe `useToolInfo<"widget-id">()` hooks that auto-complete wi
 
 ```bash
 # Build
-bun run build:alpic
+bun run build
 
 # Start dev server
 bun run dev
@@ -388,7 +388,7 @@ After completing all steps, print:
 - Widgets created
 - Data source (mocked or API-integrated)
 - How to run: `bun run dev`
-- How to deploy: Alpic (`alpic deploy`) or Vercel (`vercel`)
+- How to deploy: Vercel (`vercel`)
 - Next steps: refine the flow, add more widgets, connect real APIs
 
 ## Important Notes

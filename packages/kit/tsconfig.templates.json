@@ -30,6 +30,7 @@
 		"forceConsistentCasingInFileNames": true
 	},
 	"include": [
-		"templates"
+		"templates",
+		"test/types"
 	]
 }

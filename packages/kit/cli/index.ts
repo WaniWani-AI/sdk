@@ -15,8 +15,8 @@
  *   waniwani connect  link the folder to an agent, in waniwani.json
  *
  * Every app command scans the app folder, validates it, and generates a
- * complete framework project under `.waniwani/`. The app repo owns content; this
- * CLI and the runtime own everything else.
+ * complete project under `.waniwani/`. The app repo owns content; this CLI and
+ * the runtime own everything else.
  *
  * The platform commands come from `@waniwani/cli`, which installs a `waniwani`
  * binary of its own for servers that are not kit apps. Each binary answers the
@@ -39,22 +39,14 @@ import {
 } from "@waniwani/cli";
 import { existingPlumbing, generate } from "./codegen.js";
 import { loadAppEnv } from "./env.js";
-import {
-	devFilter,
-	FRAMEWORK_ENV,
-	frameworkBin,
-	loadBuildSteps,
-	runBuildSteps,
-	startFilter,
-} from "./framework.js";
 import { init } from "./init.js";
-import { banner, bold, dim, green, printReport, red, yellow } from "./log.js";
+import { banner, bold, dim, endpoint, green, printReport, red, yellow } from "./log.js";
 import { PACKAGE_VERSION } from "./manifest.js";
+import { firstFreePort, requestedPort } from "./ports.js";
 import { scanApp } from "./scan.js";
-import { DEFAULT_TEMPLATE, describeTemplate, resolveTemplate } from "./template.js";
-import type { App, Flags, LineFilter, Override, Template } from "./types.js";
+import type { App, BuildStep, Flags, LineFilter, Override } from "./types.js";
 import { validateApp } from "./validate.js";
-import { stageBuildOutput } from "./vercel.js";
+import { missingOptionalPeers, stageBuildOutput } from "./vercel.js";
 
 /** How a command hands `run()` its stream rewriters and its working directory. */
 interface RunOptions {
@@ -69,22 +61,21 @@ interface RunOptions {
 interface Prepared {
 	app: App;
 	outDir: string;
-	template: Template;
 }
 
 /** The commands a human sits and watches. `check` and `eject` are often scripted. */
 const BANNERED = new Set(["init", "dev", "build", "start", "login"]);
 
 /**
- * Diagnostics about this CLI's own machinery — which template was resolved, how
- * many files it copied, which dependencies were overridden, stack traces. None
- * of it is actionable from an app folder, so it is off unless asked for.
+ * Diagnostics about this CLI's own machinery: how many project files it copied,
+ * which dependencies were overridden, stack traces. None of it is actionable
+ * from an app folder, so it is off unless asked for.
  */
 const DEBUG = Boolean(process.env.WANIWANI_DEBUG);
 
 /**
  * Every `node_modules/.bin` from the generated project up to the filesystem
- * root. The framework shells out to `vite` and `tsc` by bare name.
+ * root. The build shells out to `vite` and `tsc` by bare name.
  */
 function binPath(from: string): string {
 	const dirs = [];
@@ -105,12 +96,11 @@ const running = new Set<ChildProcess>();
  * Spawn a child under this CLI's PATH and environment.
  *
  * `stdoutFilter`/`stderrFilter` pipe that one stream through a line rewriter
- * instead of inheriting it — the mechanism that keeps the framework's own
- * narration out of this CLI's output (see ./framework.js). Every unfiltered
- * stream is inherited, so an app's logs and tsc's diagnostics arrive untouched.
+ * instead of inheriting it. Every unfiltered stream is inherited, so an app's
+ * logs arrive untouched.
  *
- * `shell` is for the framework's build steps, which name their command as one
- * string rather than an argv.
+ * `shell` is for the build steps, which name their command as one string
+ * rather than an argv.
  */
 function run(
 	command: string,
@@ -122,7 +112,7 @@ function run(
 			cwd,
 			shell,
 			stdio: ["inherit", stdoutFilter ? "pipe" : "inherit", stderrFilter ? "pipe" : "inherit"],
-			env: { ...process.env, PATH: binPath(cwd), ...FRAMEWORK_ENV, ...env },
+			env: { ...process.env, PATH: binPath(cwd), ...env },
 		});
 		for (const [stream, filter] of [
 			[child.stdout, stdoutFilter],
@@ -145,13 +135,8 @@ function run(
 	});
 }
 
-/** The template source, most specific wins. */
-function templateSource(flags: Flags): string {
-	return flags.template ?? process.env.WANIWANI_TEMPLATE ?? DEFAULT_TEMPLATE;
-}
-
 /**
- * Report what the runtime changed about the template's package.json. This is
+ * Report what the runtime changed about the project's package.json. This is
  * the fleet-wide fix mechanism made visible: every line is a decision taken
  * once here instead of in 30 repos.
  *
@@ -161,7 +146,7 @@ function templateSource(flags: Flags): string {
  */
 function printOverrides(overrides: Override[]): void {
 	if (overrides.length === 0) return;
-	console.log(`\n${dim("runtime overrides on top of the template")}`);
+	console.log(`\n${dim("runtime overrides on top of the project files")}`);
 	for (const { name, from, to, why, conflict, removed } of overrides) {
 		const marker = conflict ? yellow("!") : dim("·");
 		const change = removed ? "removed" : from ? `${from} → ${to}` : `+ ${to}`;
@@ -172,7 +157,6 @@ function printOverrides(overrides: Override[]): void {
 
 async function prepare(
 	appRoot: string,
-	flags: Flags,
 	{ quiet = false }: { quiet?: boolean } = {},
 ): Promise<Prepared | null> {
 	const app = scanApp(appRoot);
@@ -185,62 +169,59 @@ async function prepare(
 		return null;
 	}
 
-	// Where the plumbing came from, how much of it there was, and which
-	// dependencies the runtime overrode are all facts about our own machinery.
-	// An app author can act on none of them, so they are diagnostics: on under
-	// WANIWANI_DEBUG, off otherwise. A stale or unreachable template is different
-	// — that one changes what they are running, so it always shows.
-	const template = await resolveTemplate(templateSource(flags));
+	// How many files were copied and which dependencies the runtime overrode are
+	// facts about our own machinery, so they are diagnostics.
+	const { outDir, overrides, fromProject } = generate(app);
 	if (!quiet && DEBUG) {
-		console.log(`\n${dim("template")} ${describeTemplate(template)}`);
-	}
-	if (!quiet && template.offline) {
-		console.log(`${yellow("!")} ${dim("GitHub unreachable — using the cached template")}`);
-	}
-
-	const { outDir, overrides, fromTemplate, manifest } = generate(app, { template });
-	if (!quiet && DEBUG) {
-		console.log(
-			`${dim(`${fromTemplate.length} files copied`)} ${dim(
-				manifest
-					? "· exclusions from the template's manifest"
-					: "· exclusions from the built-in defaults",
-			)}`,
-		);
+		console.log(`${dim(`${fromProject.length} project files copied`)}`);
 		printOverrides(overrides);
 	}
-	return { app, outDir, template };
+	return { app, outDir };
+}
+
+/** The runtime's build steps, from the compiled `build.js` next to this CLI. */
+async function loadBuildSteps(outDir: string): Promise<BuildStep[]> {
+	const { buildSteps } = (await import(new URL("../build.js", import.meta.url).href)) as {
+		buildSteps: (root: string, options: { external: string[] }) => BuildStep[];
+	};
+	// A dependency's optional peer that nothing installed cannot be resolved by
+	// the bundler, so it is left out of the function rather than failing it.
+	return buildSteps(outDir, { external: missingOptionalPeers(outDir) });
 }
 
 /**
  * Build the generated project for production: compile the server, bundle the
- * views, and emit a Vercel Build Output tree.
- *
- * The framework's own `build` command renders exactly these steps inside a
- * branded UI, so the steps are driven here and reported in this CLI's format.
- * When the step list can't be loaded, shelling out is the fallback: the build
- * still runs, it just narrates itself.
+ * widgets, and emit a Vercel Build Output tree, one printed line per step.
  *
  * The tree is emitted inside the generated project and staged at the app root
  * afterwards, which is where Vercel reads one. See ./vercel.js for why that
  * move is what lets an app repo carry no deploy config.
  */
 async function build(outDir: string, appRoot: string): Promise<number> {
-	const steps = await loadBuildSteps(outDir);
-	if (!steps) {
-		const code = await run("node", [frameworkBin(), "build"], { cwd: outDir });
-		if (code === 0) stageBuildOutput(outDir, appRoot);
-		return code;
-	}
-
 	console.log(`\n${dim("building for production")}`);
-	const code = await runBuildSteps(steps, {
-		root: outDir,
-		// The steps name their command as one string (`tsc -b --force`), and reach
-		// for `tsc` and `vite` by bare name.
-		runShell: (command) => run(command, [], { cwd: outDir, shell: true }),
-	});
-	if (code !== 0) return code;
+	// The steps read and write relative to the generated project.
+	const previousCwd = process.cwd();
+	process.chdir(outDir);
+	try {
+		for (const step of await loadBuildSteps(outDir)) {
+			try {
+				await step.run?.();
+				if (step.command) {
+					const code = await run(step.command, [], { cwd: outDir, shell: true });
+					if (code !== 0) {
+						console.error(`  ${red("✗")} ${step.label}`);
+						return code;
+					}
+				}
+			} catch (error) {
+				console.error(`  ${red("✗")} ${step.label}`);
+				throw error;
+			}
+			console.log(`  ${green("✓")} ${dim(step.label)}`);
+		}
+	} finally {
+		process.chdir(previousCwd);
+	}
 
 	const staged = stageBuildOutput(outDir, appRoot);
 	if (staged) {
@@ -251,9 +232,9 @@ async function build(outDir: string, appRoot: string): Promise<number> {
 
 /**
  * Write the plumbing into the app repo and step out of the way. What comes out
- * is an ordinary project on the underlying framework, driven by its own CLI: a
- * Dockerfile, a vercel.json, and the runtime vendored as readable source. No
- * dependency on this CLI or on Waniwani remains.
+ * is an ordinary Vite and MCP SDK project: a Dockerfile, a vercel.json, and the
+ * runtime vendored as readable source. No dependency on this CLI or on Waniwani
+ * remains.
  */
 async function eject(appRoot: string, flags: Flags): Promise<number> {
 	const app = scanApp(appRoot);
@@ -264,12 +245,7 @@ async function eject(appRoot: string, flags: Flags): Promise<number> {
 	const outDir = flags.out ? resolve(flags.out) : appRoot;
 	const inPlace = outDir === appRoot;
 
-	// Which files count as plumbing depends on what the template ships, so the
-	// template has to be resolved before the question can be asked.
-	const template = await resolveTemplate(templateSource(flags));
-	console.log(`\n${dim("template")} ${describeTemplate(template)}`);
-
-	const clashes = existingPlumbing(outDir, template);
+	const clashes = existingPlumbing(outDir);
 	if (clashes.length > 0 && !flags.force) {
 		console.error(`\n${red("✗")} ${bold("would overwrite existing files")}\n`);
 		for (const file of clashes) {
@@ -279,17 +255,13 @@ async function eject(appRoot: string, flags: Flags): Promise<number> {
 		return 1;
 	}
 
-	const { written, overrides, fromTemplate, moved } = generate(app, {
-		template,
-		layout: "eject",
-		outDir,
-	});
+	const { written, overrides, fromProject, moved } = generate(app, { layout: "eject", outDir });
 
 	console.log(`\n${green("✓")} ${bold("Ejected")} ${dim(`→ ${outDir}`)}\n`);
 	for (const file of written) {
 		console.log(`  ${file}`);
 	}
-	console.log(`  ${dim(`+ ${fromTemplate.length} files from the template`)}`);
+	console.log(`  ${dim(`+ ${fromProject.length} project files`)}`);
 	printOverrides(overrides);
 
 	console.log(`\n${bold("What changed")}`);
@@ -297,9 +269,7 @@ async function eject(appRoot: string, flags: Flags): Promise<number> {
 		console.log(
 			`  ${dim("·")} your source ${bold("moved")} under ${bold("src/app/")}: ${moved.join(", ")}`,
 		);
-		console.log(
-			`    ${dim("the framework compiles from src/ — nothing outside it can be an input")}`,
-		);
+		console.log(`    ${dim("TypeScript compiles from src/ — nothing outside it can be an input")}`);
 	}
 	console.log(
 		`  ${dim("·")} the runtime is now yours, vendored as source in ${bold("src/_runtime/")}`,
@@ -318,12 +288,8 @@ async function eject(appRoot: string, flags: Flags): Promise<number> {
 	return 0;
 }
 
-/**
- * Mirror app-folder edits into the build output; nodemon and Vite do the rest.
- * The template is resolved once at startup and reused, so a dev loop never
- * touches the network.
- */
-function watchApp(appRoot: string, template: Template): void {
+/** Mirror app-folder edits into the build output; tsx and Vite do the rest. */
+function watchApp(appRoot: string): void {
 	let pending: NodeJS.Timeout | undefined;
 	const rebuild = () => {
 		clearTimeout(pending);
@@ -334,8 +300,8 @@ function watchApp(appRoot: string, template: Template): void {
 				printReport(app, report);
 				return;
 			}
-			// Rewriting the output restarts nodemon and triggers Vite HMR.
-			generate(app, { template });
+			// Rewriting the output restarts the server and triggers Vite HMR.
+			generate(app);
 			console.log(dim(`[waniwani] regenerated ${new Date().toLocaleTimeString()}`));
 		}, 120);
 	};
@@ -353,24 +319,70 @@ function watchApp(appRoot: string, template: Template): void {
 }
 
 /**
- * The framework's dev server, under this CLI's narration.
- *
- * `--plain` trades the framework's interactive UI for one plain line per
- * diagnostic on stderr, which is what makes the output rewritable. It also drops
- * the framework's auto-open of its own DevTools page in the browser; the URL is
- * printed instead.
+ * The type errors `tsc --watch` finds, one line each. Its own status lines
+ * ("Starting compilation", "Found 0 errors") are dropped: a clean compile says
+ * nothing.
  */
-function devServer(outDir: string, port?: number): Promise<number> {
-	const args = [frameworkBin(), "dev", "--plain"];
-	if (port !== undefined) args.push("--port", String(port));
-	return run("node", args, { cwd: outDir, stderrFilter: devFilter() });
+function typeErrors(): LineFilter {
+	let buffered = "";
+	const emit = (line: string) => {
+		if (/error TS\d+/.test(line)) console.error(`${yellow("!")} ${line.trim()}`);
+	};
+	return {
+		write(chunk) {
+			buffered += chunk;
+			const lines = buffered.split("\n");
+			buffered = lines.pop() ?? "";
+			for (const line of lines) emit(line);
+		},
+		flush() {
+			emit(buffered);
+			buffered = "";
+		},
+	};
 }
 
-/** Flags that take a value; everything else is a boolean switch. */
-const VALUE_FLAGS = new Set(["out", "template", "name", "host", "port", "region"]);
+/**
+ * The dev server: the generated project's `src/server.ts` under `tsx watch`,
+ * which serves the widgets through Vite with hot reload, and `tsc --watch`
+ * beside it for type errors. A port asked for is used as it is; otherwise the
+ * first free one from 3000.
+ */
+async function devServer(outDir: string, port?: number): Promise<number> {
+	const chosen = port ?? (await firstFreePort(3000));
+	if (port === undefined && chosen !== 3000) console.log(dim(`  3000 in use`));
+	console.log(endpoint("server", `http://localhost:${chosen}/mcp`));
+	void run("tsc", ["--noEmit", "--watch", "--preserveWatchOutput"], {
+		cwd: outDir,
+		stdoutFilter: typeErrors(),
+	});
+	return run("tsx", ["watch", "--clear-screen=false", "src/server.ts"], {
+		cwd: outDir,
+		env: { PORT: String(chosen), NODE_ENV: "development" },
+	});
+}
 
 /**
- * `--out dir` / `--template=github:o/r#ref` alongside a positional app directory.
+ * Flags that take a value; everything else is a boolean switch. `template` is
+ * read only to refuse it, so its value is not taken for the app directory.
+ */
+const VALUE_FLAGS = new Set(["out", "name", "host", "port", "region", "template"]);
+
+/** Why the project files are not a template any more: every refusal says it. */
+const SHIPS_INSIDE = "the project files ship inside @waniwani/kit";
+
+/**
+ * A port asked for (the platform link's, then `PORT`), with the warning for a
+ * `PORT` that is not one.
+ */
+function askedPort(linkPort: number | undefined): number | undefined {
+	const asked = requestedPort(linkPort, process.env);
+	if (asked.warning) console.warn(yellow(`! ${asked.warning}`));
+	return asked.port;
+}
+
+/**
+ * `--out dir` / `--name=oney` alongside a positional app directory.
  *
  * `--no-install` sets `install` to false, so a switch that is on by default is
  * read as one flag with two states instead of two flags a caller can set to
@@ -399,6 +411,15 @@ async function main(): Promise<void> {
 	const [command = "dev", ...rest] = process.argv.slice(2);
 	const { flags, positional } = parseArgs(rest);
 	const appRoot = resolve(positional[0] ?? process.cwd());
+
+	// Both chose where the project files came from. Building without them would
+	// produce something else than asked, so they stop the command instead.
+	if (!PLATFORM_COMMANDS.has(command)) {
+		if ("template" in flags) throw new Error(`--template is gone: ${SHIPS_INSIDE}`);
+		if (process.env.WANIWANI_TEMPLATE) {
+			throw new Error(`WANIWANI_TEMPLATE is gone: ${SHIPS_INSIDE}`);
+		}
+	}
 
 	if (BANNERED.has(command)) {
 		banner(PACKAGE_VERSION);
@@ -436,11 +457,11 @@ async function main(): Promise<void> {
 		// Questions first, so none of them lands in the middle of the build check.
 		const platform = new Platform(appRoot);
 		const link = await plan(platform, flags, { required: false });
-		const prepared = await prepare(appRoot, flags);
+		const prepared = await prepare(appRoot);
 		if (!prepared) process.exit(1);
-		watchApp(appRoot, prepared.template);
+		watchApp(appRoot);
 		process.exit(
-			await serve(devServer(prepared.outDir, link?.port), platform, link, {
+			await serve(devServer(prepared.outDir, askedPort(link?.port)), platform, link, {
 				stopChildren: () => {
 					for (const child of running) child.kill("SIGTERM");
 				},
@@ -449,7 +470,7 @@ async function main(): Promise<void> {
 	}
 
 	if (command === "build") {
-		const prepared = await prepare(appRoot, flags);
+		const prepared = await prepare(appRoot);
 		if (!prepared) process.exit(1);
 		const code = await build(prepared.outDir, prepared.app.root);
 		if (code !== 0) process.exit(code);
@@ -463,8 +484,13 @@ async function main(): Promise<void> {
 			console.error(red("no build output — run `waniwani build` first"));
 			process.exit(1);
 		}
+		const port = String(askedPort(undefined) ?? (await firstFreePort(3000)));
+		console.log(endpoint("server", `http://localhost:${port}/mcp`));
 		process.exit(
-			await run("node", [frameworkBin(), "start"], { cwd: outDir, stdoutFilter: startFilter() }),
+			await run("node", ["dist/server.js"], {
+				cwd: outDir,
+				env: { NODE_ENV: "production", PORT: port },
+			}),
 		);
 	}
 
@@ -482,8 +508,7 @@ async function main(): Promise<void> {
 try {
 	await main();
 } catch (error) {
-	// Template resolution and generation failures are expected conditions —
-	// a bad ref, an unreachable network, a template whose shape moved.
+	// Generation failures are expected conditions, reported as one line.
 	console.error(`\n${red("✗")} ${error instanceof Error ? error.message : String(error)}`);
 	if (DEBUG) {
 		console.error(error);

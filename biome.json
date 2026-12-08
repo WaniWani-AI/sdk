@@ -8,6 +8,8 @@
 			"packages/kit/cli/**",
 			"packages/kit/templates/**",
 			"packages/kit/examples/**",
+			"packages/kit/test/**",
+			"!packages/kit/test/fixtures",
 			"!packages/chat/src/tailwind.css",
 			"!packages/chat/src/preflight-scoped.css",
 			"!!**/.waniwani",

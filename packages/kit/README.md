@@ -103,7 +103,8 @@ In a terminal it asks three questions, arrow keys and Enter:
 ```
 
 Every question has a flag that answers it ahead of time (`--name`, `--minimal`,
-`--host`), and a question whose answer is already in hand is not asked. `--yes`
+`--host vercel|container|none`), and a question whose answer is already in hand
+is not asked. `--yes`
 takes every default and asks nothing, which is also what happens where there is
 no terminal to ask in: a pipe, or CI.
 
@@ -298,8 +299,8 @@ unwired.
 | anything else | plain modules | the CLI leaves it alone |
 
 The app folder imports `@waniwani/kit`, plus `@waniwani/sdk` when it uses flows,
-and nothing else. Skybridge, transports and build configuration all stay outside
-it.
+and nothing else. The server, the transports and the build configuration all
+stay outside it.
 
 ### Why a widget is two files
 
@@ -407,8 +408,10 @@ The widget reaches it at the origin the host hands the view, which is the dev
 port locally and the deployed origin inside ChatGPT or Claude:
 
 ```tsx
-const apiUrl = (path: string) => `${window.skybridge?.serverUrl ?? ""}${path}`;
-const response = await fetch(apiUrl("/api/cal/slots"), { method: "POST", body });
+import { useServerUrl } from "@waniwani/kit/web";
+
+const serverUrl = useServerUrl();
+const response = await fetch(`${serverUrl}/api/cal/slots`, { method: "POST", body });
 ```
 
 Four things arrive with every endpoint, so no app writes them:
@@ -508,10 +511,10 @@ shows:
 
 - the app's `title`, `name` and version, and its `overview`
 - the URL to connect an MCP client to, built from the request's host
-  (`x-forwarded-host` and `x-forwarded-proto` first, the way the framework
-  builds its own URLs), with where to paste it in Claude
-- whether a client has to sign in, read off the server the template
-  constructed: OAuth 2.0 when it was given an `oauth` provider, none otherwise
+  (`x-forwarded-host` and `x-forwarded-proto` first, the way the server builds
+  its own URLs), with where to paste it in Claude
+- whether a client has to sign in: none, because the kit serves `/mcp` without
+  OAuth
 - a short "How it works" list: add the URL, ask in plain language, and read
   the answer in the conversation, with a line on widgets and flows when the
   app has any
@@ -526,8 +529,8 @@ shows:
 
 Under a surface, the page lists that surface's tools, widgets and flows and
 shows that surface's `overview`, the same narrowing `tools/list` gets. The
-template's own tools, such as `search`, are registered by the template rather
-than by the app, and the page does not list them.
+kit's own `search` tool is registered by the kit rather than by the app, and the
+page does not list it.
 
 The page is one self-contained response: inline CSS, no script, no external
 request, light and dark from the reader's system setting. Every value on it is
@@ -574,9 +577,8 @@ A widget styles itself with utility classes in its `ui.tsx`. There is no
 <span className="text-xs font-bold tracking-wide text-ink-muted dark:text-slate-400">
 ```
 
-`text-ink-muted` is not a Tailwind default. It comes from the distribution
-template's `src/index.css`, which is the Tailwind entry and the design system in
-one file:
+`text-ink-muted` is not a Tailwind default. It comes from the project's
+`src/index.css`, which is the Tailwind entry and the design system in one file:
 
 ```css
 @import "tailwindcss";
@@ -594,8 +596,8 @@ one file:
 ```
 
 Every entry under `@theme` becomes a utility, so `--color-ink` gives you
-`text-ink` and `bg-ink`. Rebranding every app on the template is a matter of
-editing those four values in the template repo. The generator writes one import
+`text-ink` and `bg-ink`. Rebranding every app is a matter of editing those four
+values in `templates/project/src/index.css`. The generator writes one import
 of that file into each `src/views/<widget>.tsx` entry, and since each view is its
 own bundle, Tailwind emits only the utilities that view's source actually uses.
 
@@ -634,7 +636,7 @@ letting it sit there doing nothing:
 ```
   widgets/select-plan/styles.css
   └ app CSS is not bundled — nothing imports this file
-    style with Tailwind utility classes in ui.tsx; the template's src/index.css
+    style with Tailwind utility classes in ui.tsx; the project's src/index.css
     carries the @theme tokens and the `dark` variant
 ```
 
@@ -654,6 +656,9 @@ waniwani switch [org]        # pick the organization the CLI acts in
 waniwani connect    # link the folder to an agent, in waniwani.json
 ```
 
+`dev` and `start` serve on the platform link's port, then `PORT` (from the shell
+or the app's `.env`), then the first free port from 3000.
+
 `init` writes files and stops there. Every other command runs the same four
 stages before doing its own work.
 
@@ -668,8 +673,8 @@ flowchart LR
         wk["well-known/**/*.ts"]
     end
 
-    subgraph tpl["WaniWani-AI/mcp-distribution-template (public, separate repo)"]
-        raw["vite.config.ts · package.json · tsconfig.json<br/>src/index.css (Tailwind)<br/>alpic.json · Dockerfile"]
+    subgraph tpl["templates/project/ (in this package)"]
+        raw["vite.config.ts · package.json · tsconfig.json<br/>src/index.css (Tailwind)<br/>Dockerfile · vercel.json"]
     end
 
     subgraph cli["@waniwani/kit (what we own)"]
@@ -683,12 +688,12 @@ flowchart LR
         server["src/server.ts · src/waniwani.ts"]
         views["src/views/*.tsx"]
         appsrc["src/app/ (your source, copied)"]
-        deployfiles["Dockerfile · alpic.json"]
+        deployfiles["Dockerfile · vercel.json"]
     end
 
     app --> scan --> check --> gen --> out
     runtime -.imported by.-> server
-    raw -.fetched at a pinned SHA, copied byte for byte.-> deployfiles
+    raw -.copied byte for byte.-> deployfiles
     out --> deploy["dev · build · start"]
     app -.waniwani eject.-> ejected["a plain repo<br/><i>no CLI, no @waniwani/kit</i>"]
 ```
@@ -696,11 +701,11 @@ flowchart LR
 1. **scan** walks the folder and turns convention into a manifest.
 2. **check** validates structure from the filesystem, then imports every
    server-safe module for real.
-3. **codegen** resolves the distribution template at a pinned SHA, copies its
-   plumbing byte for byte, generates registration and view entries from the
-   manifest, and copies your source under `src/app/`.
-4. **run** hands the result to Skybridge's `dev`, `build` or `start`, with the
-   output rewritten in WaniWani's voice.
+3. **codegen** copies the project files this package ships, generates
+   registration and widget entries from the manifest, and copies your source
+   under `src/app/`.
+4. **run** compiles, bundles and serves the result: `dev` with hot reload,
+   `build` with a Vercel Build Output tree, `start` from the build.
 
 `.waniwani/` is disposable and safe to delete.
 
@@ -765,7 +770,6 @@ config file the repo carries:
 ◆  Where will this deploy?
 │  ● Vercel (git push, or `vercel deploy --prebuilt`)
 │  ○ Docker
-│  ○ Alpic
 │  ○ I don't know yet
 │  ↑/↓ to navigate • Enter: confirm
 └
@@ -902,7 +906,7 @@ the same mistake before a deploy, along with any id in a surface that matches
 no file.
 
 Endpoints under `api/` and `well-known/` are served on every surface; the model
-never sees them. The `/docs` page follows the surface. The template's own
+never sees them. The `/docs` page follows the surface. The kit's own
 `search` tool is registered before the app's and is not part of a surface:
 `search: { enabled: false }` is what turns it off.
 
@@ -977,14 +981,15 @@ oney/
 ├── src/_runtime/                             the runtime, vendored as source
 ├── src/{server,waniwani}.ts                  entry and registration
 ├── src/views/<widget>.tsx                    view entries
-├── vite.config.ts  alpic.json  vercel.json   bundling and deploy
+├── vite.config.ts  vercel.json              bundling and deploy
 ├── Dockerfile  .dockerignore                 container deploy
 └── tsconfig.json  package.json
 ```
 
 Every `@waniwani/kit` import gets rewritten to `./_runtime/…`, and the
-dependency drops out of `package.json`. From then on the repo runs on
-Skybridge's own CLI (`dev`, `build`, `start`) with no WaniWani in the loop.
+dependency drops out of `package.json`. From then on the repo is a plain Vite
+and MCP SDK project, with its own `dev`, `build` and `start` scripts and no
+Waniwani CLI in the loop.
 
 Ejecting in place moves the files instead of copying them, so the originals go
 once the copy is on disk and the repo is never left holding two versions of a
@@ -993,11 +998,11 @@ Either way the CLI prints what moved. Eject refuses to overwrite existing
 plumbing unless you pass `--force`, and it runs one way, with nothing to turn an
 ejected repo back.
 
-Your source has to move under `src/` for the compiled server to land where
-Skybridge's entry wrapper looks for it. `tsc` derives `rootDir` from the widest
-common ancestor of the files it compiles, so source sitting beside `src/` rather
-than inside it pushes every emitted path down a level and the wrapper's import
-misses.
+Your source has to move under `src/` for the compiled server to land at
+`dist/server.js`, where every start command and the Vercel bundle look for it.
+`tsc` derives `rootDir` from the widest common ancestor of the files it
+compiles, so source sitting beside `src/` rather than inside it pushes every
+emitted path down a level.
 
 ### The trade eject makes
 
