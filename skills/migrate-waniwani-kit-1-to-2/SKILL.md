@@ -75,6 +75,7 @@ Every export of `@waniwani/kit/web` keeps its name and behavior. Code that only 
        | xargs sed -i.bak 's/window\.skybridge = /window.waniwani = /g'
      ```
    - **Test doubles.** A unit test that fakes the page with `globalThis.window = { skybridge: { serverUrl } }` renames the key: `{ waniwani: { serverUrl } }`. `getServerUrl()` reads `window.waniwani`, so the test keeps working.
+   - **Module mocks.** A test that mocks `@waniwani/kit/web` with a fixed list of exports (`mock.module(...)` in Bun, `vi.mock(...)` in Vitest) adds `getServerUrl: () => ""` (or the URL the test expects), or the code under test fails to import it.
    - **Log assertions.** A test that filters `[skybridge]` lines (the old tool-result size warning) filters on `estimated model-visible tokens` instead: the kit prints that warning as `[waniwani] Tool "<name>" returned <n> estimated model-visible tokens`. Do not filter on `[waniwani]` alone, which other kit and SDK logs share.
    - **Tracking in a widget.** Replace `from "@waniwani/sdk/mcp/react/skybridge"` with `from "@waniwani/kit/web"`. If the file already imports from `@waniwani/kit/web`, merge the two imports.
 
@@ -110,7 +111,7 @@ Every export of `@waniwani/kit/web` keeps its name and behavior. Code that only 
    await registerApp(server);
    ```
 
-   Its MCP SDK server is `server.mcp` and its Express app is `server.express`.
+   Its MCP SDK server is `server.mcp` and its Express app is `server.express`. A harness that connected the old server to a transport itself calls `server.mcp.connect(transport)` and `server.mcp.close()`: `AppServer` keeps its own `connect` private and has no `close`.
 5. Delete `.waniwani/` so the next build starts from the new project files.
 6. If the repo was ejected, run `npx @waniwani/kit@2 eject --out <dir>` from the original app folder and replace the ejected tree with the result.
 7. Install, then check, build and test:
