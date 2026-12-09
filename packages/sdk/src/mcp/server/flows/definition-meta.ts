@@ -9,7 +9,7 @@ import { isRecord } from "./nested";
  * the server, so each sits in a wrapper whose `toJSON` returns `undefined`.
  * `JSON.stringify` leaves such a property out, so every transport that
  * serializes (stdio, Streamable HTTP) drops it, while an object spread (the
- * kit and skybridge both copy `_meta` that way) keeps it.
+ * kit copies `_meta` that way) keeps it.
  */
 class ServerOnly<T> {
 	constructor(readonly value: T) {}

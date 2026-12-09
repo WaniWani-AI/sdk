@@ -578,7 +578,7 @@ export type InferFlowState<T extends Record<string, z.ZodType>> = {
 
 /**
  * Flow tool handler — uses shared MCP types (`RequestHandlerExtra`, `CallToolResult`)
- * so it's assignable to both MCP SDK's `ToolCallback` and Skybridge's `ToolHandler`.
+ * so it's assignable to the MCP SDK's `ToolCallback` and to frameworks built on it.
  */
 export type FlowToolHandler = (
 	args: Record<string, unknown>,

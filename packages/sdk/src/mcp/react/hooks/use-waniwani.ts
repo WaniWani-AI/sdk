@@ -44,7 +44,7 @@ interface BaseUseWaniwaniOptions {
 	metadata?: Record<string, unknown>;
 	/**
 	 * Tool response metadata from a host you already have a connection to
-	 * (e.g. an MCP-Apps / skybridge host exposing `useToolInfo().responseMetadata`).
+	 * (e.g. an MCP Apps host that exposes the tool result's `_meta`).
 	 *
 	 * The hook resolves its config (`endpoint`, `source`, `token`, `sessionId`)
 	 * from `_meta["waniwani/widget"]` in this object. The hook never opens a host
@@ -238,7 +238,7 @@ function createState(
  * two ways:
  * 1. Explicit `endpoint` + `source` (plus optional `token` / `sessionId`)
  * 2. `toolResponseMetadata` — the `_meta` object your host already exposes
- *    (e.g. skybridge's `useToolInfo().responseMetadata`); the hook reads
+ *    (e.g. the kit's `useToolResponseMetadata()`); the hook reads
  *    `_meta["waniwani/widget"]` from it
  *
  * No-op when neither resolves an `endpoint` and a `source`.

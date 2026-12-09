@@ -25,10 +25,10 @@ describe("widget HTML", () => {
 		expect(development.match(/<!doctype/gi)?.length).toBe(1);
 	});
 
-	test("the doctype comes before window.skybridge", () => {
+	test("the doctype comes before window.waniwani", () => {
 		for (const html of [production, development]) {
 			expect(html.indexOf("<!doctype")).toBe(0);
-			expect(html.indexOf("window.skybridge")).toBeGreaterThan(0);
+			expect(html.indexOf("window.waniwani")).toBeGreaterThan(0);
 		}
 	});
 });

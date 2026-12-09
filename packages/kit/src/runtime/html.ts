@@ -27,13 +27,11 @@ function escapeHtml(value: string): string {
 const DOCTYPE = "<!doctype html>";
 
 /**
- * The page global the bundle reads its server URL from. Its name is the one
- * every widget bundle already deployed reads, and widget code written against
- * the documented `window.skybridge.serverUrl` reads it too; `useServerUrl()`
- * from `@waniwani/kit/web` is the way to read it in new code.
+ * The page global the bundle reads its server URL from: asset URLs at runtime,
+ * and `getServerUrl()` / `useServerUrl()` from `@waniwani/kit/web`.
  */
 function globals(serverUrl: string): string {
-	return `<script type="module">window.skybridge = { hostType: "mcp-app", serverUrl: "${escapeHtml(serverUrl)}" };</script>`;
+	return `<script type="module">window.waniwani = { hostType: "mcp-app", serverUrl: "${escapeHtml(serverUrl)}" };</script>`;
 }
 
 export function productionHtml({

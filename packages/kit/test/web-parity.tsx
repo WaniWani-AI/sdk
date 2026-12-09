@@ -86,7 +86,7 @@ for (const key of [
 document.body.innerHTML = '<div id="root"></div>';
 
 // What the served HTML sets before the bundle runs.
-(win as any).skybridge = { hostType: "mcp-app", serverUrl: SERVER_URL };
+(win as any).waniwani = { hostType: "mcp-app", serverUrl: SERVER_URL };
 
 // ------------------------------------------------------------------ the host
 

@@ -588,7 +588,7 @@ describe("withWaniwani", () => {
 
 		withWaniwani(mock.server, { client });
 
-		// Register a widget tool the way skybridge does — widget metadata lives
+		// Register a widget tool the way the kit does — widget metadata lives
 		// on the tool definition _meta, the handler itself returns nothing widget-y.
 		mock.registerTool(
 			"magic-8-ball",
@@ -628,7 +628,7 @@ describe("withWaniwani", () => {
 		const { client } = mockClient();
 		const mock = mockServer();
 
-		// Register first (skybridge-style, with definition _meta) then wrap.
+		// Register first (kit-style, with definition _meta) then wrap.
 		mock.registerTool(
 			"magic-8-ball",
 			{

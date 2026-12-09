@@ -38,6 +38,7 @@ export type {
 	UserState,
 } from "./web/hooks.js";
 export {
+	getServerUrl,
 	useCallTool,
 	useDisplayMode,
 	useDownload,

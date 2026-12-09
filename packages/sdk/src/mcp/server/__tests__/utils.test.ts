@@ -130,8 +130,8 @@ describe("extractSourceFromHeaders", () => {
 	});
 
 	// Claude HTTP requests carry these signals when neither _meta nor
-	// clientInfo resolves (e.g. stateless deployments). This mirrors
-	// skybridge's own `user-agent === "Claude-User"` check.
+	// clientInfo resolves (e.g. stateless deployments): Claude's requests
+	// send `user-agent: Claude-User`.
 	it("derives claude from the Claude-User user-agent", () => {
 		expect(extractSourceFromHeaders({ "user-agent": "Claude-User" })).toBe(
 			"claude",
