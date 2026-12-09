@@ -28,7 +28,7 @@ function assetBaseUrl() {
 			const transformed = code.replace(
 				ASSET_STRING,
 				(_match, _quote, assetPath: string) =>
-					`(window.skybridge?.serverUrl ?? "") + "${assetPath}"`,
+					`(window.waniwani?.serverUrl ?? "") + "${assetPath}"`,
 			);
 			return transformed === code ? null : { code: transformed, map: null };
 		},

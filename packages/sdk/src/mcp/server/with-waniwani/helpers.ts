@@ -304,7 +304,7 @@ export async function injectWidgetConfig(
  * UI layer — the chat UI only sees the result's `_meta`.
  *
  * Forwarding these keys into every tool result makes widgets registered via
- * any MCP framework (skybridge, raw `@modelcontextprotocol/sdk`, etc.) render
+ * any MCP framework (the kit, raw `@modelcontextprotocol/sdk`, etc.) render
  * in Waniwani chat without the handler having to set them manually.
  *
  * Keys:

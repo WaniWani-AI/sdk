@@ -421,7 +421,7 @@ export function compileFlow<TState extends Record<string, unknown>>(
 		annotations: config.annotations,
 		// The flow graph rides on the definition `_meta` itself, not only on what
 		// `register()` sends, because some servers register this config directly
-		// (the kit does, through skybridge). `withWaniwani` keys both funnel sync
+		// (the kit does). `withWaniwani` keys both funnel sync
 		// and telemetry capture on it; without it a flow tool is treated as a
 		// plain tool. Both entries are server-only, so `tools/list` never sends
 		// them (see `definition-meta.ts`).

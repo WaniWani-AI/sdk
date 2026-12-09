@@ -552,6 +552,26 @@ heading("Check the kit and the project declare no retired dependency");
 	console.log("  ✓ neither the kit nor the generated project declares one");
 }
 
+heading("Check the generated project and the kit's build name no retired framework");
+{
+	const retired = /skybridge|alpic/i;
+	const found: string[] = [];
+	const scan = (dir: string): void => {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			if (entry.name === "node_modules") continue;
+			const path = join(dir, entry.name);
+			if (entry.isDirectory()) scan(path);
+			else if (/\.(js|mjs|ts|tsx|json|html|css|map)$/.test(entry.name)) {
+				if (retired.test(readFileSync(path, "utf-8"))) found.push(path);
+			}
+		}
+	};
+	scan(join(app, ".waniwani"));
+	scan(join(KIT_DIR, "dist"));
+	if (found.length > 0) fail(`these files still name one:\n${found.join("\n")}`);
+	console.log("  ✓ no generated or built file names Skybridge or Alpic");
+}
+
 if (flags["skip-eject"]) {
 	console.log(`\n${dim("skipping the eject step")}`);
 } else {
