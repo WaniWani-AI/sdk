@@ -54,8 +54,8 @@ export class Bridge {
 
 	private constructor() {
 		this.app = new App(
-			// The name and version every deployed widget gives in its handshake.
-			{ name: "skybridge-app", version: "0.0.1" },
+			// The name and version the widget gives the host in its handshake.
+			{ name: "waniwani-kit", version: "0.0.1" },
 			{ tools: { listChanged: true } },
 		);
 		// The widget registers no tools of its own, and says so when asked.

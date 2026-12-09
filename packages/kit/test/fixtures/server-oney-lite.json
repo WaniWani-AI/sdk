@@ -645,7 +645,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -681,7 +681,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -717,7 +717,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -753,7 +753,7 @@
             {
               "uri": "ui://views/apps-sdk/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -789,7 +789,7 @@
             {
               "uri": "ui://widgets/ext-apps/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -825,7 +825,7 @@
             {
               "uri": "ui://widgets/apps-sdk/select-plan.html",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -861,7 +861,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -897,7 +897,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"<ORIGIN>\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('<ORIGIN>/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"<ORIGIN>/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {
@@ -933,7 +933,7 @@
             {
               "uri": "ui://views/ext-apps/select-plan.html?v=<HASH>",
               "mimeType": "text/html;profile=mcp-app",
-              "text": "<!doctype html>\n<script type=\"module\">window.skybridge = { hostType: \"mcp-app\", serverUrl: \"https://apps.example.com/prefix\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('https://apps.example.com/prefix/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"https://apps.example.com/prefix/assets/assets/style-<HASH>.css\" />",
+              "text": "<!doctype html>\n<script type=\"module\">window.waniwani = { hostType: \"mcp-app\", serverUrl: \"https://apps.example.com/prefix\" };</script>\n<div id=\"root\"></div>\n<script type=\"module\">\n  import('https://apps.example.com/prefix/assets/assets/select-plan-<HASH>.js');\n</script>\n<link rel=\"stylesheet\" crossorigin href=\"https://apps.example.com/prefix/assets/assets/style-<HASH>.css\" />",
               "_meta": {
                 "ui": {
                   "csp": {

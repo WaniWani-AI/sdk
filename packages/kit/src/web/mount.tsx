@@ -17,7 +17,7 @@ export function mountView(component: ReactNode): void {
 	// Loaded on demand, as its own chunk, and the widget renders once it is in.
 	void (async () => {
 		let app = component;
-		if (window.skybridge?.hostType === "mcp-app") {
+		if (window.waniwani?.hostType === "mcp-app") {
 			const { ModalProvider } = await import("./modal-provider.js");
 			app = createElement(ModalProvider, null, component);
 		}

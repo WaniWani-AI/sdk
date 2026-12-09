@@ -12,8 +12,10 @@
 
 import { Bridge, type Store } from "./bridge.js";
 
-// A fixed prefix: state saved under it by any kit version reads back.
-const STORAGE_PREFIX = "sb:";
+const STORAGE_PREFIX = "ww:";
+// The prefix kit 1.x saved widget state under. State saved there still reads
+// back, and moves to STORAGE_PREFIX the next time the widget saves it.
+const STORAGE_PREFIX_1X = "sb:";
 const MAX_STORAGE_ENTRIES = 200;
 /** A key hosts may add to widget state for the model's eyes only. Never handed to the widget. */
 export const VIEW_CONTEXT_KEY = "__view_context";
@@ -59,12 +61,11 @@ declare global {
 	interface Window {
 		openai?: OpenAi;
 		/**
-		 * Set by the widget's HTML before the bundle runs. The name is the one
-		 * every deployed widget bundle reads, so a cached bundle and a new server
-		 * still agree. Typed as present, the way widget code written for 1.x
-		 * reads it; a page opened outside the widget HTML has no such global.
+		 * Set by the widget's HTML before the bundle runs. Read it with
+		 * `getServerUrl()` or `useServerUrl()`; a page opened outside the widget
+		 * HTML has no such global.
 		 */
-		skybridge: { hostType: "apps-sdk" | "mcp-app"; serverUrl: string };
+		waniwani?: { hostType: "apps-sdk" | "mcp-app"; serverUrl: string };
 	}
 }
 
@@ -86,11 +87,16 @@ function warnOnLargeState(value: unknown, source: string): void {
 	}
 }
 
-function findStorageKey(viewUUID: string): string | undefined {
+/** Exported for tests only: `@waniwani/kit/web` does not re-export it. */
+export function findStorageKey(viewUUID: string): string | undefined {
 	const suffix = `:${viewUUID}`;
 	for (let i = 0; i < localStorage.length; i++) {
 		const key = localStorage.key(i);
-		if (key?.startsWith(STORAGE_PREFIX) && key.endsWith(suffix)) return key;
+		if (
+			(key?.startsWith(STORAGE_PREFIX) || key?.startsWith(STORAGE_PREFIX_1X)) &&
+			key.endsWith(suffix)
+		)
+			return key;
 	}
 	return undefined;
 }
@@ -328,7 +334,7 @@ export class Host {
 		}
 	}
 
-	/** Under `sb:<time>:<viewUUID>`, keeping the newest 200 widgets' state. */
+	/** Under `ww:<time>:<viewUUID>`, keeping the newest 200 widgets' state. */
 	private persist(state: WidgetState): void {
 		if (!this.viewUUID || state === null) return;
 		try {

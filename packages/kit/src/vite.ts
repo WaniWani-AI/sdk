@@ -28,13 +28,6 @@ const WEB_RUNTIME = fileURLToPath(new URL("./web.js", import.meta.url));
 const DATA_LLM_SOURCE =
 	basename(dirname(WEB_RUNTIME)) === "_runtime" ? WEB_RUNTIME : "@waniwani/kit/web";
 
-/**
- * Where `skybridge/web` resolves in a widget bundle: the kit's compatibility
- * module, so widget code and SDK adapters written against it share the kit's
- * runtime. See `./web/skybridge.ts`.
- */
-const SKYBRIDGE_WEB = fileURLToPath(new URL("./web/skybridge.js", import.meta.url));
-
 const VIRTUAL_PREFIX = "/_waniwani/view/";
 const VIRTUAL_MODULE_PREFIX = "\0waniwani:view:";
 
@@ -168,7 +161,6 @@ export function waniwani(options: { viewsDir?: string } = {}): Plugin {
 				resolve: {
 					// One React for the whole bundle, whichever copy a dependency resolves.
 					dedupe: ["react", "react-dom"],
-					alias: [{ find: /^skybridge\/web$/, replacement: SKYBRIDGE_WEB }],
 				},
 				build: {
 					outDir: "dist/assets",
@@ -188,7 +180,7 @@ export function waniwani(options: { viewsDir?: string } = {}): Plugin {
 				experimental: {
 					renderBuiltUrl: (filename, { hostType }) =>
 						hostType === "js"
-							? { runtime: `window.skybridge.serverUrl + "/assets/${filename}"` }
+							? { runtime: `window.waniwani.serverUrl + "/assets/${filename}"` }
 							: { relative: true },
 				},
 			};
