@@ -1,32 +1,29 @@
 /**
- * Turn an app folder into a complete framework project.
+ * Turn an app folder into a complete project.
  *
- * The plumbing comes from the distribution template repo, consumed as-is at a
- * pinned commit (see `./template.js`). Nothing is forked into this package, so
- * what a customer deploys is the same tree that is published, readable, and
- * cloneable on GitHub. Only files that depend on the app's contents are
- * generated here.
+ * The project files (the server entry, the Vite and TypeScript configs, the
+ * Tailwind entry, the deploy files) are this package's own, under
+ * `templates/project/`, and are copied as they are. Only files that depend on
+ * the app's contents are generated here.
  *
- * The template owns the server. It constructs it, registers whatever tools it
- * ships, and runs it; the generator writes one file into that tree —
- * `src/waniwani.ts` — holding the app's identity and its registrations. A tool
- * added to the template therefore reaches every app built on it, which is the
- * same one-publish mechanism that carries a bug fix.
+ * The project's `src/server.ts` is one call to `serve()` from
+ * `@waniwani/kit/server`. The generator writes `src/waniwani.ts`, holding the
+ * app's identity and its registrations, and one entry per widget under
+ * `src/views/`.
  *
  * Two layouts come out of the same generator:
  *
- * - `build` — writes `.waniwani/`, the equivalent of `.next/`. Disposable,
+ * - `build` writes `.waniwani/`, the equivalent of `.next/`. Disposable,
  *   gitignored, regenerated on every command. The app source is copied under
  *   `src/app/` so the output is self-contained, and `@waniwani/kit` is an
  *   ordinary dependency of it.
  *
- * - `eject` — writes the same plumbing into the app repo itself, moving the
- *   app's source under `src/app/` as it goes (the framework compiles from
- *   `src/` and nothing outside it can be an input). Here the runtime is
- *   vendored in as readable source and every `@waniwani/kit` specifier is
- *   rewritten to point at it, so the result is an ordinary project on the
- *   underlying framework, with no dependency on this CLI, this package, or
- *   Waniwani.
+ * - `eject` writes the same files into the app repo itself, moving the app's
+ *   source under `src/app/` as it goes (TypeScript compiles from `src/` and
+ *   nothing outside it can be an input). Here the runtime is vendored in as
+ *   readable source and every `@waniwani/kit` specifier is rewritten to point at
+ *   it, so the result is an ordinary Vite and MCP SDK project with no
+ *   dependency on this CLI, this package, or Waniwani.
  */
 
 import {
@@ -40,7 +37,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { MANIFEST, PACKAGE_VERSION, RUNTIME_SRC } from "./manifest.js";
+import { MANIFEST, PACKAGE_VERSION, PROJECT_DIR, RUNTIME_SRC } from "./manifest.js";
 import { compare, floorOf, installable } from "./peers.js";
 import type {
 	App,
@@ -52,8 +49,6 @@ import type {
 	Override,
 	PackageManifest,
 	Provenance,
-	Template,
-	TemplateManifest,
 } from "./types.js";
 
 /**
@@ -84,12 +79,10 @@ interface BiomeConfig {
 /**
  * A version this package declares, read back out so it is stated once.
  *
- * Every version the generator forces on an app is a version the generator was
+ * Every version the generator adds to an app is a version this package was
  * built and verified against, which makes this manifest the only honest source
- * for it. Writing the same range a second time as a literal down in `PINS` gave
- * one fact two homes, and a bump could update either one alone: the manifest
- * carried `skybridge@^1.3.5` while the pin forced `1.4.0`, and they agreed only
- * because that is what the lockfile happened to resolve.
+ * for it. A second literal for the same range would give one fact two homes,
+ * and a bump could update either one alone.
  *
  * Missing throws rather than defaults. `undefined` here would land in a
  * generated `package.json` as a dependency with no version and fail at install
@@ -99,165 +92,56 @@ function declared(name: string, field: DependencyField = "dependencies"): string
 	const version = MANIFEST[field]?.[name];
 	if (!version) {
 		throw new Error(
-			`@waniwani/kit declares no ${field}.${name}, and the generator pins apps to it — ` +
-				"add it back to packages/kit/package.json or drop it from PINS",
+			`@waniwani/kit declares no ${field}.${name}, and the generator adds it to apps — ` +
+				"add it back to packages/kit/package.json or drop it from VENDORED",
 		);
 	}
 	return version;
 }
 
 /**
- * The template comes across whole, minus an explicit list.
- *
- * The direction matters more than the contents. A denylist fails loudly: a
- * plumbing file the template grows arrives in every app on its own, and
- * anything that does not belong shows up in the next build and costs one line
- * to exclude. An allowlist fails silently in the other direction — a new
- * plumbing file is dropped without a word, and the gap surfaces in production.
- * The same silence lets `package.json` be taken wholesale while the files its
- * scripts and devDependencies reference are not, which leaves every generated
- * project holding dangling references.
- *
- * A template can carry its own list in `waniwani.template.json`, and that is
- * the version that counts: the contract lives in the repo where the change
- * happens, so a PR adding a plumbing file declares it in the same commit. The
- * defaults below cover a template that ships no manifest.
+ * The project files, on disk under `templates/project/`. A dotfile loses its dot
+ * there, because npm drops some dotfiles from a published tarball, and gets it
+ * back on the way out.
  */
-const MANIFEST_FILE = "waniwani.template.json";
+const DOTFILES: Record<string, string> = {
+	gitignore: ".gitignore",
+	dockerignore: ".dockerignore",
+	"env.example": ".env.example",
+	nvmrc: ".nvmrc",
+};
 
 /**
- * Never copied, whatever the manifest says.
- *
- * `package.json` and `tsconfig.json` are absent on purpose — they are copied
- * and then overwritten by generated versions, so excluding them would only make
- * the ordering harder to follow.
+ * Project files a build leaves out. `.waniwani/` is disposable output: a
+ * `.gitignore` inside it would stop `vercel deploy` uploading anything, and the
+ * stub `src/waniwani.ts` is replaced by the generated one.
  */
-const ALWAYS_EXCLUDE = [
-	".git/",
-	"node_modules/",
-	MANIFEST_FILE,
-	// The generator rewrites package.json — merging the app's dependencies and
-	// applying its own pins — so a lockfile for the template's own dependency
-	// set describes a tree the output does not have. Worse than no lockfile.
-	"bun.lock",
-	"bun.lockb",
-	"package-lock.json",
-	"pnpm-lock.yaml",
-	"yarn.lock",
-];
+const BUILD_EXCLUDE = [".gitignore"];
+
+/** Files an ejected repo keeps when it already has them. `.gitignore` is merged instead. */
+const PRESERVE = [".env.example", ".nvmrc", "biome.json", ".editorconfig"];
 
 /**
- * The fallback list, for a template with no manifest of its own.
- *
- * `src/` is absent from it, all of it. What a template registers in
- * `src/server.ts` is shipped rather than demonstrative: it reaches every app
- * built on the template, and adding a tool there is how one reaches all of them
- * at once. The generator adds to that tree instead of replacing it.
- */
-const DEFAULT_EXCLUDE = [
-	// Build output, if the template has any committed. Copying it forward would
-	// ship dead bundles for views that do not exist.
-	"public/",
-	"dist/",
-	// The template's identity, not the app's. Its MIT LICENSE in a customer's
-	// private repo is confusing at best.
-	"LICENSE",
-	"README.md",
-];
-
-/**
- * Additionally excluded from `.waniwani/`, which is disposable build output
- * rather than a repo a human works in.
- */
-const DEFAULT_BUILD_EXCLUDE = [
-	// A .gitignore inside the output would stop `vercel deploy` uploading
-	// anything at all.
-	".gitignore",
-	// Authoring skills, editor settings and the template's own guides earn their
-	// place in a repo someone edits. In an upload they are dead weight.
-	".claude/",
-	".agents/",
-	".vscode/",
-	"skills-lock.json",
-	"docs/",
-];
-
-/**
- * Files an ejected repo already owns. The template's version is written only
- * when the app has none, so ejecting never overwrites a decision the app made.
- */
-const DEFAULT_PRESERVE = [".env.example", ".nvmrc", "biome.json", ".editorconfig"];
-
-/**
- * The template's shape, asserted rather than assumed. Copying is driven by the
- * denylist, but a template missing one of these has moved in a way the
- * generator cannot absorb, and failing here beats shipping a broken project.
- *
- * The style entry is load-bearing rather than decorative: it is the Tailwind
- * entry every generated view imports, so a template without it builds green and
- * serves widgets with no styling at all — every utility class in every `ui.tsx`
- * resolving to nothing. That is worth failing for at the same volume as a
- * missing `vite.config.ts`.
+ * The Tailwind entry every generated widget imports. Its `@import url(...)`
+ * origins are added to every widget's CSP.
  */
 const STYLE_ENTRY = "src/index.css";
-const REQUIRED = ["vite.config.ts", "package.json", "tsconfig.json", STYLE_ENTRY];
-
-/**
- * The seam the template has to call, and the file it lives in.
- *
- * Without the call there is no error to see: the generator still writes
- * `src/waniwani.ts`, the build still succeeds, and the server still starts —
- * serving the template's own tools and none of the app's, under the template's
- * name. A green build that ships the wrong product is worth failing for.
- */
-const SEAM = { file: "src/server.ts", symbol: "registerApp" };
-
-/**
- * Dependency decisions the runtime makes on every app's behalf, overriding
- * whatever the template declares. This is the fleet-wide fix mechanism: a
- * version problem is corrected once here rather than in 30 repos.
- *
- * Each entry carries its reason, and the CLI reports what it changed.
- */
-/**
- * Forced to what this package declares: the generated code is built against
- * these, and `declared()` is what keeps the two statements of that one fact
- * from drifting apart.
- */
-const PINS: PinGroup = {
-	dependencies: {
-		skybridge: {
-			version: declared("skybridge"),
-			why: "the template's range floats within 1.x; the runtime is built and verified against this one",
-		},
-	},
-	devDependencies: {
-		"@skybridge/devtools": {
-			version: declared("@skybridge/devtools", "devDependencies"),
-			why: "must match the framework — a stale copy in node_modules renders the dev playground as a blank page with no error",
-		},
-	},
-};
 
 /**
  * Peer floors, checked against what the merge produced rather than forced over
  * it.
  *
- * `@waniwani/sdk` was a `PINS` entry, which made this generator the authority
- * on an app's SDK version. It was the wrong authority twice over: nothing under
- * `src/` imports the SDK, so the version was never verified against anything
- * here, and an app that disagreed kept its own choice and ended up with two
- * copies in the tree — `createFlow()` compiling against the app's while this
- * runtime registered the result against the kit's. It is a required peer now
- * (see the manifest's `//sdk` note), so the app or the template names the
- * version and this states the floor underneath both.
+ * `@waniwani/sdk` is a required peer (see the manifest's `//sdk` note), so the
+ * app or the project files name the version and this states the floor
+ * underneath both. Forcing a version instead would leave an app that disagrees
+ * with two copies in the tree: `createFlow()` compiling against the app's while
+ * this runtime registers the result against the kit's.
  *
  * Absent is filled in, and below the floor is reported. Nothing is forced
- * upward: an app on a newer SDK than the template asked for is an app that
+ * upward: an app on a newer SDK than the project files ask for is an app that
  * upgraded, and overwriting that is how the second copy got there in the first
- * place. The floor an app can act on is checked earlier and without a template
- * download, in `checkPeers` in `./validate.js`; this covers the version a
- * template contributed, which that check cannot see.
+ * place. The floor an app can act on is checked earlier, in `checkPeers` in
+ * `./validate.js`.
  */
 const FLOORS: Partial<Record<DependencyField, Record<string, Floor>>> = {
 	dependencies: {
@@ -267,40 +151,36 @@ const FLOORS: Partial<Record<DependencyField, Record<string, Floor>>> = {
 	},
 };
 
-/** Added only when absent, so a template that declares a newer one keeps it. */
-const ENSURED: PinGroup = {
-	dependencies: {},
-	devDependencies: {
-		// Both are undeclared dependencies of the framework's dev command: it spawns
-		// `tsx src/server.ts` under nodemon and imports nodemon directly, while
-		// declaring neither.
-		tsx: { version: "^4.20.6", why: "the dev command shells out to tsx" },
-		nodemon: { version: "^3.1.10", why: "the dev command imports nodemon" },
-	},
-};
-
 /**
  * What the vendored runtime needs declared, for the eject layout only.
  *
- * A build reaches the runtime through `@waniwani/kit`, so express, cors and
- * their types arrive as that package's own dependencies — which is why it
- * declares them (see its `//dependencies` and `//express` notes). Ejecting drops
- * the package and copies `src/` in as source, and the imports come with it: the
- * vendored tree imports `express` and `cors` by name, and `tsc` needs their
- * types. Nothing was putting either back, so an ejected project installed and
- * then failed to compile on ten TS7006/TS7016 errors, with express and cors
- * present in `node_modules` only as a transitive hoist out of the framework.
- *
- * Only the two the runtime imports and the app does not already get: `skybridge`
- * and `zod` are the other bare specifiers under `src/`, and both are declared
- * for every layout already.
+ * A build reaches the runtime through `@waniwani/kit`, which brings these as
+ * its own dependencies. Ejecting drops the package and copies `src/` in as
+ * source, and its imports come with it: the vendored tree imports each of these
+ * by name, and `tsc` needs their types.
  */
 const VENDORED: PinGroup = {
 	dependencies: {
+		"@modelcontextprotocol/ext-apps": {
+			version: declared("@modelcontextprotocol/ext-apps"),
+			why: "the vendored widget runtime speaks MCP Apps through it",
+		},
 		express: { version: declared("express"), why: "the vendored runtime imports express" },
 		cors: { version: declared("cors"), why: "the vendored runtime mounts CORS per endpoint" },
 	},
 	devDependencies: {
+		"@babel/core": {
+			version: declared("@babel/core"),
+			why: "the vendored Vite plugin rewrites data-llm attributes with it",
+		},
+		"@types/babel__core": {
+			version: declared("@types/babel__core"),
+			why: "the vendored Vite plugin is typed against it",
+		},
+		esbuild: {
+			version: declared("esbuild"),
+			why: "the vendored build bundles the server into a Vercel function with it",
+		},
 		"@types/express": {
 			version: declared("@types/express"),
 			why: "the vendored runtime is typed against express",
@@ -310,34 +190,25 @@ const VENDORED: PinGroup = {
 };
 
 /**
- * Scripts the generated layout needs, added only when the template has no
- * script by that name. The template's own scripts are left untouched.
+ * A build's scripts. `waniwani build` drives the real build from the app root;
+ * inside `.waniwani/` the runtime is a package, not `src/_runtime/`, so the
+ * project's own `npm run build` runs the same steps from the installed kit and
+ * writes the same deploy output, which its `vercel.json` builds with. The kit is
+ * imported by name, so it resolves wherever it is installed: in `.waniwani/`,
+ * in the app folder above it, or at a workspace root.
  */
-const SCRIPT_ADDITIONS: Record<string, { command: string; why: string }> = {
-	typecheck: { command: "tsc --noEmit", why: "no typecheck script in the template" },
-};
-
-/**
- * Scripts that point at files an app does not have. The template's package.json
- * is taken wholesale, so a script serving only the example survives the copy
- * and lands in every project as a command that fails when run.
- */
-const SCRIPT_REMOVALS: Record<string, { why: string }> = {
-	"kb:ingest": {
-		why: "ingests knowledge-base/, which is the example's; an app has no such folder",
-	},
+export const BUILD_SCRIPTS: Record<string, string> = {
+	build:
+		"node --input-type=module -e \"const { runBuild } = await import('@waniwani/kit/build'); process.exit(await runBuild(process.cwd()));\"",
 };
 
 /**
  * Where each layout puts things, relative to the project root.
  *
- * Both put the app's source under `src/app/`, and they have no choice. The
- * framework compiles with `rootDir` pinned to `${configDir}/src` and emits an entry
- * wrapper that does a literal `await import("./server.js")` next to it, so the
- * compiled server has to land at `dist/server.js` and every input has to sit
- * under `src/`. Source left at the repo root is outside `rootDir` and fails to
- * compile (TS6059); widening `rootDir` to `.` compiles but pushes the server to
- * `dist/src/server.js`, where the wrapper cannot find it.
+ * Both put the app's source under `src/app/`. The project compiles with
+ * `rootDir` set to `src/`, so the compiled server lands at `dist/server.js`,
+ * where every start command and the Vercel bundle look for it, and every input
+ * has to sit under `src/`.
  *
  * So the layouts differ in where they write and how they reach the runtime, not
  * in how they arrange source:
@@ -367,7 +238,6 @@ const NOT_SOURCE = new Set([
 	// Generated in an ejected repo. Copying them back in would fold one eject's
 	// output into the next one's input.
 	"src",
-	".skybridge",
 	// Deploy config and staged build output belong to the repo, not to the app's
 	// source. `.vercel/output` is a whole function bundle, so copying it in would
 	// fold a build's output into the next build's input.
@@ -386,14 +256,11 @@ const NOT_SOURCE = new Set([
 	"yarn.lock",
 ]);
 
-/**
- * Files the generator writes itself, on top of whatever the template ships.
- *
- * `src/server.ts` is not among them. The template owns it, registers its own
- * tools in it, and reads `src/waniwani.ts` — the one file this generates into
- * the template's tree.
- */
-const GENERATED = ["src/waniwani.ts", "tsconfig.json", ".template.json"];
+/** Files the generator writes itself, on top of the project files. */
+const GENERATED = ["src/waniwani.ts", "tsconfig.json", "package.json", ".waniwani.json"];
+
+/** Where a build records what it wrote, for the next build to clean up after. */
+const PROVENANCE = ".waniwani.json";
 
 /** `select-plan` -> `selectPlan`, for generated identifiers. */
 function camel(name: string): string {
@@ -430,60 +297,22 @@ function* relativeFiles(dir: string, prefix = ""): Generator<string> {
 	}
 }
 
-/**
- * A pattern ending in `/` matches a directory and everything under it;
- * anything else matches one exact path. Deliberately not globs — an exclusion
- * list is read far more often than it is written, and `server/src/faq/` says
- * what it does without anyone having to reason about precedence.
- */
-function matches(path: string, patterns: string[]): boolean {
-	return patterns.some((pattern) =>
-		pattern.endsWith("/")
-			? path === pattern.slice(0, -1) || path.startsWith(pattern)
-			: path === pattern,
-	);
+/** The JSON project file `file`, parsed. */
+function readProjectJson(file: string): PackageManifest {
+	return JSON.parse(readFileSync(join(PROJECT_DIR, file), "utf-8")) as PackageManifest;
 }
 
-/** The template's own exclusion list, when it ships one. */
-function readManifest(template: Template): TemplateManifest | null {
-	const path = join(template.dir, MANIFEST_FILE);
-	if (!existsSync(path)) return null;
-	try {
-		return parseJsonc(readFileSync(path, "utf-8")) as TemplateManifest;
-	} catch (cause) {
-		const reason = cause instanceof Error ? cause.message : String(cause);
-		throw new Error(`the template's ${MANIFEST_FILE} is not valid JSON: ${reason}`);
-	}
+/** Each project file: where it sits under `templates/project/`, and where it goes. */
+function projectFiles(): Array<{ from: string; to: string }> {
+	return [...relativeFiles(PROJECT_DIR)].map((file) => ({
+		from: file,
+		to: DOTFILES[file] ?? file,
+	}));
 }
 
 /**
- * What this template says stays behind, falling back to the defaults when it
- * says nothing. A manifest replaces the defaults rather than extending them —
- * a template that has thought about the question should not have to work
- * around a list written for one that has not.
- *
- */
-function resolveExclusions(
-	template: Template,
-	layoutName: LayoutName,
-): { manifest: TemplateManifest | null; exclude: string[]; preserve: string[] } {
-	const manifest = readManifest(template);
-
-	return {
-		manifest,
-		exclude: [
-			...ALWAYS_EXCLUDE,
-			...(manifest?.exclude ?? DEFAULT_EXCLUDE),
-			...(layoutName === "build" ? (manifest?.buildExclude ?? DEFAULT_BUILD_EXCLUDE) : []),
-		],
-		preserve: manifest?.preserve ?? DEFAULT_PRESERVE,
-	};
-}
-
-/**
- * Add whatever the template ignores that the app does not already, without
- * disturbing a line the app wrote. An ejected repo inherits `dist/`,
- * `public/assets/`, and `*.tsbuildinfo` this way instead of committing them.
+ * Add whatever the project ignores that the app does not already, without
+ * disturbing a line the app wrote.
  */
 function mergeGitignore(destination: string, source: string): boolean {
 	const existing = existsSync(destination) ? readFileSync(destination, "utf-8") : "";
@@ -496,113 +325,36 @@ function mergeGitignore(destination: string, source: string): boolean {
 	const prefix = existing && !existing.endsWith("\n") ? "\n" : "";
 	writeFileSync(
 		destination,
-		`${existing}${prefix}\n# from the waniwani template\n${additions.join("\n")}\n`,
+		`${existing}${prefix}\n# from @waniwani/kit\n${additions.join("\n")}\n`,
 	);
 	return true;
 }
 
 /**
- * Copy the template into the output, minus the exclusions.
+ * Copy the project files into the output.
  *
- * Precedence is template < app < generated: this runs before the app's source
- * and before the generated files, so both win any collision. `preserve` is the
- * one exception, and it only applies when ejecting — there the destination is
- * the app's own repo, so a file it already owns outranks the template's. In a
- * build the destination is generated, and letting a previous build's copy win
- * would freeze the template at whatever version first produced the directory.
+ * Precedence is project < app < generated: this runs before the app's source
+ * and before the generated files, so both win any collision. `PRESERVE` is the
+ * one exception, and only when ejecting: there the destination is the app's own
+ * repo, so a file it already owns outranks the kit's.
  */
-function copyTemplate(
-	template: Template,
-	root: string,
-	{ layout, exclude, preserve }: { layout: Layout; exclude: string[]; preserve: string[] },
-): string[] {
+function copyProject(root: string, layout: Layout, layoutName: LayoutName): string[] {
 	const copied: string[] = [];
-
-	for (const file of relativeFiles(template.dir)) {
-		if (matches(file, exclude)) continue;
-
-		const destination = join(root, file);
-
+	for (const { from, to } of projectFiles()) {
+		if (layoutName === "build" && BUILD_EXCLUDE.includes(to)) continue;
+		const destination = join(root, to);
 		if (layout.vendored && existsSync(destination)) {
-			if (matches(file, preserve)) continue;
-			if (file === ".gitignore") {
-				if (mergeGitignore(destination, join(template.dir, file))) copied.push(file);
+			if (PRESERVE.includes(to)) continue;
+			if (to === ".gitignore") {
+				if (mergeGitignore(destination, join(PROJECT_DIR, from))) copied.push(to);
 				continue;
 			}
 		}
-
 		mkdirSync(dirname(destination), { recursive: true });
-		cpSync(join(template.dir, file), destination);
-		copied.push(file);
+		cpSync(join(PROJECT_DIR, from), destination);
+		copied.push(to);
 	}
-
 	return copied;
-}
-
-/** Config files in the wild carry comments; `JSON.parse` does not. */
-function parseJsonc(source: string): unknown {
-	let out = "";
-	let inString = false;
-	let inLine = false;
-	let inBlock = false;
-
-	for (let i = 0; i < source.length; i++) {
-		const char = source[i];
-		const next = source[i + 1];
-
-		if (inLine) {
-			if (char === "\n") {
-				inLine = false;
-				out += char;
-			}
-			continue;
-		}
-		if (inBlock) {
-			if (char === "*" && next === "/") {
-				inBlock = false;
-				i++;
-			}
-			continue;
-		}
-		if (inString) {
-			out += char;
-			if (char === "\\") {
-				out += source[++i] ?? "";
-			} else if (char === '"') {
-				inString = false;
-			}
-			continue;
-		}
-		if (char === '"') {
-			inString = true;
-			out += char;
-			continue;
-		}
-		if (char === "/" && next === "/") {
-			inLine = true;
-			i++;
-			continue;
-		}
-		if (char === "/" && next === "*") {
-			inBlock = true;
-			i++;
-			continue;
-		}
-		out += char;
-	}
-
-	// Trailing commas are common in hand-edited configs.
-	return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
-}
-
-function readTemplateJson(template: Template, file: string): PackageManifest {
-	const path = join(template.dir, file);
-	if (!existsSync(path)) {
-		throw new Error(
-			`the template at ${template.source} has no ${file} — the generator expects one`,
-		);
-	}
-	return parseJsonc(readFileSync(path, "utf-8")) as PackageManifest;
 }
 
 /**
@@ -625,9 +377,9 @@ function rewriteRuntimeImports(
 	};
 
 	return source.replace(
-		/(["'])@waniwani\/kit(\/(?:web|server))?\1/g,
+		/(["'])@waniwani\/kit(\/(?:web|server|vite))?\1/g,
 		(_match: string, quote: string, subpath?: string) => {
-			const file = subpath === "/web" ? "web.js" : subpath === "/server" ? "server.js" : "index.js";
+			const file = subpath ? `${subpath.slice(1)}.js` : "index.js";
 			return `${quote}${toRuntime(file)}${quote}`;
 		},
 	);
@@ -696,7 +448,7 @@ function removeAppSource(appRoot: string): string[] {
 }
 
 /**
- * Origins the template's Tailwind entry loads from, for the widget CSP.
+ * Origins the project's Tailwind entry loads from, for the widget CSP.
  *
  * Every generated view imports `src/index.css`, so whatever it reaches out to is
  * reached out to by every widget in every app. A host that enforces the widget
@@ -704,7 +456,7 @@ function removeAppSource(appRoot: string): string[] {
  * and a blocked webfont does not error: the design token `--font-sans: "Inter"`
  * just falls through to `system-ui`, and the widget looks subtly wrong. Reading
  * it off the stylesheet keeps the two in step without an app author knowing the
- * template's font is a font at all.
+ * project's font is a font at all.
  *
  * Companions cover the split-origin case, where fetching the declared URL
  * produces requests to a second host that no amount of reading this file can
@@ -715,8 +467,8 @@ const STYLE_ORIGIN_COMPANIONS: Record<string, string[]> = {
 	"https://fonts.googleapis.com": ["https://fonts.gstatic.com"],
 };
 
-function templateStyleDomains(template: Template): string[] {
-	const css = readFileSync(join(template.dir, STYLE_ENTRY), "utf-8");
+function projectStyleDomains(): string[] {
+	const css = readFileSync(join(PROJECT_DIR, STYLE_ENTRY), "utf-8");
 	const origins = new Set<string>();
 
 	for (const match of css.matchAll(/https:\/\/[^\s"')]+/g)) {
@@ -744,14 +496,18 @@ function generateServerApp(
 		runtime,
 		styleDomains,
 		version,
-	}: { runtime: { server: string; index: string }; styleDomains: string[]; version?: string },
+	}: { runtime: Runtime; styleDomains: string[]; version?: string },
 ): string {
 	const from = appFrom(layout);
 
 	const imports = [
 		`import { config as loadEnv } from "dotenv";`,
-		`import type { McpServer } from "skybridge/server";`,
-		`import { registerApp as register, resolveSurface } from "${runtime.server}";`,
+		`import {`,
+		`	type AppDefinition,`,
+		`	type AppServer,`,
+		`	registerApp as register,`,
+		`	resolveSurface,`,
+		`} from "${runtime.server}";`,
 		`import config from "${from}/waniwani.config.js";`,
 		...app.tools.map((t) => `import tool_${camel(t.name)} from "${from}/tools/${t.name}.js";`),
 		...app.widgets.map(
@@ -769,8 +525,8 @@ function generateServerApp(
 	const list = (items: string[]) =>
 		items.length === 0 ? "[]" : `[\n\t\t${items.join(",\n\t\t")},\n\t]`;
 
-	return `// Generated from the app folder. The seam \`src/server.ts\` reads: the
-// template owns the server, and this is what the app adds to it.
+	return `// Generated from the app folder. \`src/server.ts\` serves the app this file
+// describes: the kit builds the server, and this is what the app adds to it.
 ${imports.join("\n")}
 
 // The app's .env may sit at the project root or one level above it, depending
@@ -782,25 +538,21 @@ const surface = resolveSurface(config);
 
 // The version the app's package.json carries is the fallback, so a bumped
 // release shows up in the connector UI without a second edit here.
-export const app = {
+export const app: AppDefinition = {
 	name: config.name,
 	title: config.title,
 	version: config.version ?? ${JSON.stringify(version ?? "0.0.0")},
 	// The app config calls this \`overview\`, because what an app author writes
 	// there is about the app rather than procedure for one tool. \`instructions\`
-	// is the MCP field name, and this object is what the template reads to
-	// construct its server, so the wire name is the one that has to appear here.
+	// is the MCP field name the server is constructed with.
 	instructions: surface?.overview ?? config.overview,
-	// Forwarded whole, for the template to read if it has anything to read them
-	// with: \`search\` tunes the search tool a template ships, \`tracking\` reaches
-	// the SDK's withWaniwani(). A template that uses neither ignores both, so
-	// emitting them unconditionally keeps one generator working across templates
-	// that read them and templates that do not.
+	// Forwarded whole: \`search\` tunes the kit's search tool, \`tracking\`
+	// reaches the SDK's withWaniwani().
 	search: config.search,
 	tracking: config.tracking,
 };
 
-export async function registerApp(server: McpServer): Promise<void> {
+export async function registerApp(server: AppServer): Promise<void> {
 	await register(server, {
 		tools: ${list(app.tools.map((t) => `{ name: "${t.name}", def: tool_${camel(t.name)} }`))},
 		widgets: ${list(app.widgets.map((w) => `{ name: "${w.name}", def: widget_${camel(w.name)} }`))},
@@ -813,7 +565,7 @@ export async function registerApp(server: McpServer): Promise<void> {
 				(e) => `{ path: "${e.path}", def: endpoint_${camel(e.segments.join("-"))} }`,
 			),
 		)},
-		// Read off the template's ${STYLE_ENTRY}, which every view imports.
+		// Read off ${STYLE_ENTRY}, which every widget imports.
 		styleDomains: ${list(styleDomains.map((origin) => `"${origin}"`))},
 		// Narrows the lists above; absent when WANIWANI_SURFACE is unset.
 		surface,
@@ -827,91 +579,76 @@ export async function registerApp(server: McpServer): Promise<void> {
 `;
 }
 
-function generateWidgetShim(widget: AppWidget, layout: Layout): string {
+function generateWidgetShim(widget: AppWidget, layout: Layout, runtime: Runtime): string {
 	// From `src/views/` up to `src/`, then out to the app's source.
 	const from = `../${basename(layout.appDir)}`;
 	const dir = `${from}/widgets/${widget.name}`;
+	const web = runtime.vendored ? `../${basename(layout.runtimeDir)}/web.js` : runtime.web;
 
-	// The one stylesheet, and the only one: the template's Tailwind entry, which
-	// carries the `@theme` tokens, the `dark` variant, and the base layer. Each
-	// view is a separate bundle, so every one of them pulls it in for itself, and
-	// Tailwind emits only the utilities that view's source actually uses.
+	// The one stylesheet, and the only one: the project's Tailwind entry, which
+	// carries the \`@theme\` tokens, the \`dark\` variant, and the base layer. Each
+	// widget is a separate bundle, so every one of them pulls it in for itself,
+	// and Tailwind emits only the utilities that widget's source uses.
 	//
 	// No app CSS is imported here on purpose. A widget's styling is utility
-	// classes in its `ui.tsx`, which is one file to read instead of two and one
+	// classes in its \`ui.tsx\`, which is one file to read instead of two and one
 	// place for a class name to exist. It also sidesteps Tailwind v4's
-	// `@reference` requirement: `@apply` in a CSS file that does not itself
+	// \`@reference\` requirement: \`@apply\` in a CSS file that does not itself
 	// import Tailwind is a build error, and an app's CSS could never import the
 	// entry by a path that is valid both in the author's repo and in this tree.
-	//
-	// The framework discovers views by scanning for a default export and mounts them
-	// itself — a file without one is scanned as invalid and dropped from the
-	// bundle, taking its manifest entry with it and failing only at
-	// `resources/read`. The detector is a regex over the source, and it matches
-	// neither `export { default } from "…"` nor a bare re-export, so the import
-	// and the export are written out separately.
-	return `// Generated from widgets/${widget.name}/. The mounted view entry.
+	return `// Generated from widgets/${widget.name}/. The widget's bundle entry.
 import "../index.css";
+import { mountWidget } from "${web}";
 import Component from "${dir}/ui.js";
 
-export default Component;
+mountWidget(Component);
 `;
 }
 
-/**
- * The template's tsconfig, with the two changes the generated layout needs.
- * Everything else — target, strictness, JSX — stays whatever the template says.
- */
-function generateTsconfig(template: Template): PackageManifest {
-	const base = readTemplateJson(template, "tsconfig.json");
+/** How generated code reaches the runtime: by package name, or into the vendored copy. */
+type Runtime = { server: string; index: string; web: string; vendored: boolean };
 
+/**
+ * The project's tsconfig, with the changes the generated layout needs.
+ * Everything else (target, strictness, JSX) stays what the project file says.
+ */
+export function generateTsconfig(): PackageManifest {
+	const base = readProjectJson("tsconfig.json");
+	const compilerOptions = base.compilerOptions as Record<string, unknown> | undefined;
 	return {
 		...base,
-		// The template resolves the framework through its own node_modules; the
-		// output's node_modules lives at the deployment root instead.
-		extends: "skybridge/tsconfig",
 		compilerOptions: {
-			...(base.compilerOptions as Record<string, unknown> | undefined),
+			...compilerOptions,
 			// Generated code is not the app author's to fix.
 			noUnusedLocals: false,
 			noUnusedParameters: false,
 		},
-		// Both layouts keep everything under `src/`, which the template's own
-		// include already covers. The dotted directory holds generated view types.
-		include: ["src", ".skybridge/**/*.d.ts"],
+		include: ["src"],
 		exclude: ["node_modules", "dist", ".waniwani"],
 	};
 }
 
 /**
- * The template's biome config scopes itself to `server/**` and `web/**` — the
- * only source it has. An app's source lives elsewhere, so a copied config
- * lints nothing the author wrote and `npm run lint` passes vacuously.
+ * The project's biome config, scoped to the app's source as well.
  *
- * A build's copy also declares itself nested. Biome 2 refuses to run at all
- * when it discovers a second root config below the first — not a warning, an
- * exit — and it discovers one before any ignore rule gets to filter it out. So
- * an app repo that uses biome would find `biome check` broken by having run
- * `waniwani build` once, in a directory it is meant to ignore. `root: false`
- * is what marks a config as belonging to an outer one.
- *
- * An ejected repo's copy is the root config, so it says nothing.
- *
- * @returns the adjusted config, or null if the template ships none
+ * A build's copy declares itself nested. Biome 2 refuses to run at all when it
+ * discovers a second root config below the first, and it discovers one before
+ * any ignore rule gets to filter it out. So an app repo that uses biome would
+ * find `biome check` broken by having run `waniwani build` once, in a directory
+ * it is meant to ignore. `root: false` marks a config as belonging to an outer
+ * one. An ejected repo's copy is the root config, so it says nothing.
  */
-function generateBiome(template: Template, layout: Layout): BiomeConfig | null {
-	const path = join(template.dir, "biome.json");
-	if (!existsSync(path)) return null;
-
-	const base = parseJsonc(readFileSync(path, "utf-8")) as BiomeConfig;
+function generateBiome(layout: Layout): BiomeConfig {
+	// The file says `root: false` because it sits nested inside this repo; an
+	// ejected repo's copy is the root config and drops the key.
+	const { root: _root, ...base } = readProjectJson("biome.json") as BiomeConfig;
 	const nested = layout.vendored ? {} : { root: false };
-	const includes = base.files?.includes;
-	if (!Array.isArray(includes)) return { ...base, ...nested };
+	const includes = base.files?.includes ?? [];
 
 	// Negated patterns are exclusions and have to stay last to keep their effect.
 	const positive = includes.filter((pattern) => !pattern.startsWith("!"));
 	const negative = includes.filter((pattern) => pattern.startsWith("!"));
-	const app = [`${layout.appDir}/**`];
+	const app = `${layout.appDir}/**`;
 
 	return {
 		...base,
@@ -920,7 +657,7 @@ function generateBiome(template: Template, layout: Layout): BiomeConfig | null {
 			...base.files,
 			includes: [
 				...positive,
-				...app.filter((pattern) => !positive.includes(pattern)),
+				...(positive.includes(app) ? [] : [app]),
 				// Generated and vendored code is not the app author's to fix.
 				`!${layout.runtimeDir}/**`,
 				"!src/server.ts",
@@ -932,55 +669,27 @@ function generateBiome(template: Template, layout: Layout): BiomeConfig | null {
 }
 
 /**
- * The template's package.json is the source of truth for dependencies and
- * scripts; the runtime layers its overrides on top.
+ * The project's package.json, with the app's dependencies merged in and the
+ * runtime's decisions on top.
  *
  * @returns the manifest to write, and the overrides for the CLI to report
  */
 function generatePackageJson(
 	app: App,
 	appPackageJson: PackageManifest | undefined,
-	template: Template,
 	layout: Layout,
 ): { packageJson: PackageManifest; overrides: Override[] } {
-	const base = readTemplateJson(template, "package.json");
+	const base = readProjectJson("package.json");
 	const overrides: Override[] = [];
 
-	/**
-	 * Merge the template's declarations with the app's, then apply the
-	 * runtime's. An app that declares a pinned package itself keeps its own
-	 * choice — it is their repo — but the disagreement is reported.
-	 */
 	const apply = (
 		kind: DependencyField,
 		appDeps: Record<string, string>,
 	): Record<string, string> => {
 		const merged: Record<string, string> = { ...base[kind], ...appDeps };
 
-		for (const [name, { version, why }] of Object.entries(PINS[kind] ?? {})) {
-			if (appDeps[name] && appDeps[name] !== version) {
-				overrides.push({
-					name,
-					to: appDeps[name],
-					why: `the app pins this itself — the runtime is built against ${version}`,
-					conflict: true,
-				});
-				continue;
-			}
-			if (merged[name] !== version) {
-				overrides.push({ name, from: base[kind]?.[name], to: version, why });
-			}
-			merged[name] = version;
-		}
-
-		for (const [name, { version, why }] of Object.entries(ENSURED[kind] ?? {})) {
-			if (merged[name]) continue;
-			merged[name] = version;
-			overrides.push({ name, to: version, why });
-		}
-
-		// Same rule as ENSURED — an app or template declaring its own keeps it —
-		// but only where the runtime arrives as source rather than as a package.
+		// An app or the project declaring its own keeps it, and only where the
+		// runtime arrives as source rather than as a package.
 		if (layout.vendored) {
 			for (const [name, { version, why }] of Object.entries(VENDORED[kind] ?? {})) {
 				if (merged[name]) continue;
@@ -1008,21 +717,13 @@ function generatePackageJson(
 		return merged;
 	};
 
-	const scripts: Record<string, string> = { ...base.scripts };
-	for (const [name, { command, why }] of Object.entries(SCRIPT_ADDITIONS)) {
-		if (scripts[name]) continue;
-		scripts[name] = command;
-		overrides.push({ name: `scripts.${name}`, to: command, why });
-	}
-	for (const [name, { why }] of Object.entries(SCRIPT_REMOVALS)) {
-		if (!scripts[name]) continue;
-		delete scripts[name];
-		overrides.push({ name: `scripts.${name}`, removed: true, why });
-	}
+	const scripts: Record<string, string> = {
+		...(base.scripts as Record<string, string> | undefined),
+		...(layout.vendored ? {} : BUILD_SCRIPTS),
+	};
 
-	// An ejected project drops @waniwani/kit — its runtime is vendored in as
-	// source. A build keeps it: the generated `src/waniwani.ts` imports it by
-	// name like any other dependency.
+	// An ejected project drops @waniwani/kit, whose runtime is vendored in as
+	// source. A build keeps it: the generated files import it by name.
 	const appDeclared: Record<string, string> = { ...appPackageJson?.dependencies };
 	const { "@waniwani/kit": runtimeDep, ...rest } = appDeclared;
 	const appDependencies = layout.vendored ? rest : appDeclared;
@@ -1059,46 +760,22 @@ function generatePackageJson(
 }
 
 /**
- * Refuse a template whose server never calls into the generated seam.
- *
- * A textual check rather than a structural one: it runs before anything is
- * written, on a file the generator does not own, and every way of satisfying it
- * is a way of actually calling the function.
+ * What the previous build recorded. A tree from a kit that built on the
+ * distribution template recorded it in `.template.json`, which is read once so
+ * this build removes that template's files.
  */
-function assertSeam(template: Template): void {
-	const path = join(template.dir, SEAM.file);
-	if (!existsSync(path)) {
-		throw new Error(
-			`the template at ${template.source} has no ${SEAM.file} — ` +
-				"its layout moved and the generator needs updating",
-		);
-	}
-
-	if (readFileSync(path, "utf-8").includes(SEAM.symbol)) return;
-
-	throw new Error(
-		`the template at ${template.source} never calls ${SEAM.symbol}(), so this app's\n` +
-			`  tools, widgets and flows would be built and then silently dropped.\n\n` +
-			`  Add to its ${SEAM.file}:\n\n` +
-			`    import { app, registerApp } from "./waniwani.js";\n\n` +
-			`    const server = new McpServer(\n` +
-			`      { name: app.name, title: app.title, version: app.version },\n` +
-			`      { capabilities: {}, instructions: app.instructions },\n` +
-			`    );\n\n` +
-			`    await ${SEAM.symbol}(server);   // before withWaniwani()\n`,
-	);
-}
-
-/** What the previous build recorded in `.template.json`, if there was one. */
 function readProvenance(root: string): Provenance | null {
-	const path = join(root, ".template.json");
-	if (!existsSync(path)) return null;
-	try {
-		return JSON.parse(readFileSync(path, "utf-8")) as Provenance;
-	} catch {
-		// A corrupt provenance file costs a stale file or two, not a build.
-		return null;
+	for (const file of [PROVENANCE, ".template.json"]) {
+		const path = join(root, file);
+		if (!existsSync(path)) continue;
+		try {
+			return JSON.parse(readFileSync(path, "utf-8")) as Provenance;
+		} catch {
+			// A corrupt provenance file costs a stale file or two, not a build.
+			return null;
+		}
 	}
+	return null;
 }
 
 /**
@@ -1124,42 +801,27 @@ function ignoreBuildOutput(appRoot: string): void {
 // ----------------------------------------------------------------- generation
 
 /**
- * Plumbing files that already exist in `outDir`, so eject never clobbers.
- *
- * Which files count depends on the template, so this needs a resolved one.
- * Files the app is allowed to own — the `preserve` set, and `.gitignore`,
- * which is merged rather than replaced — are not clashes.
+ * Project files that already exist in `outDir`, so eject never clobbers. Files
+ * the app may own (`PRESERVE`, and `.gitignore`, which is merged) are not clashes.
  */
-export function existingPlumbing(outDir: string, template: Template): string[] {
-	const { exclude, preserve } = resolveExclusions(template, "eject");
-
-	const fromTemplate = [...relativeFiles(template.dir)].filter(
-		(file) => !matches(file, exclude) && !matches(file, preserve) && file !== ".gitignore",
-	);
-
-	return [...new Set([...fromTemplate, ...GENERATED])].filter((file) =>
+export function existingPlumbing(outDir: string): string[] {
+	const fromProject = projectFiles()
+		.map(({ to }) => to)
+		.filter((file) => !PRESERVE.includes(file) && file !== ".gitignore");
+	return [...new Set([...fromProject, ...GENERATED])].filter((file) =>
 		existsSync(join(outDir, file)),
 	);
 }
 
 /**
  * @param app the scanned app
- * @param options.template a resolved template from `resolveTemplate()`
  * @param options.layout `"build"` (default) or `"eject"`
  * @param options.outDir defaults to `<app>/.waniwani` for build, `<app>` for eject
  */
 export function generate(
 	app: App,
-	{
-		template,
-		layout: layoutName = "build",
-		outDir,
-	}: { template?: Template; layout?: LayoutName; outDir?: string } = {},
+	{ layout: layoutName = "build", outDir }: { layout?: LayoutName; outDir?: string } = {},
 ): GenerateResult {
-	if (!template?.dir) {
-		throw new Error("generate() needs a resolved template — call resolveTemplate() first");
-	}
-
 	const layout = LAYOUTS[layoutName];
 	const root = outDir ?? (layoutName === "build" ? join(app.root, ".waniwani") : app.root);
 	const written: string[] = [];
@@ -1168,30 +830,23 @@ export function generate(
 		written.push(file);
 	};
 
-	for (const file of REQUIRED) {
-		if (existsSync(join(template.dir, file))) continue;
-		throw new Error(
-			`the template at ${template.source} has no ${file} — ` +
-				"its layout moved and the generator needs updating",
-		);
-	}
-
-	assertSeam(template);
-
-	const { exclude, preserve, manifest } = resolveExclusions(template, layoutName);
-
 	mkdirSync(root, { recursive: true });
 
 	// A build depends on the published package like any other dependency.
-	// Ejecting vendors it as readable source instead — that is the whole point
-	// of ejecting, and it is what leaves the result with no Waniwani in it.
+	// Ejecting vendors it as readable source instead, which is what leaves the
+	// result with no Waniwani in it.
 	const vendored = layout.vendored;
 	const dir = `./${basename(layout.runtimeDir)}`;
 	// Relative specifiers carry the extension ESM resolution needs; the package
 	// is reached through its own exports map.
-	const runtime = vendored
-		? { server: `${dir}/server.js`, index: `${dir}/index.js` }
-		: { server: "@waniwani/kit/server", index: "@waniwani/kit" };
+	const runtime: Runtime = vendored
+		? { server: `${dir}/server.js`, index: `${dir}/index.js`, web: `${dir}/web.js`, vendored }
+		: {
+				server: "@waniwani/kit/server",
+				index: "@waniwani/kit",
+				web: "@waniwani/kit/web",
+				vendored,
+			};
 
 	if (vendored) {
 		const runtimeOut = join(root, layout.runtimeDir);
@@ -1200,32 +855,38 @@ export function generate(
 		written.push(`${layout.runtimeDir}/`);
 	}
 
-	// The app's source moves under `src/app/` in both layouts — the framework's
-	// `rootDir` leaves no alternative. Ejecting in place is therefore a move
-	// rather than a copy: the originals go once the copy is on disk, so the repo
-	// is left with one copy of every file rather than two that can drift.
+	// The app's source moves under `src/app/` in both layouts. Ejecting in place
+	// is therefore a move rather than a copy: the originals go once the copy is
+	// on disk, so the repo keeps one copy of every file rather than two.
 	const appOut = join(root, layout.appDir);
 	rmSync(appOut, { recursive: true, force: true });
 	copyAppSource(app.root, appOut);
 	const moved = root === app.root ? removeAppSource(app.root) : [];
 
+	const previous = readProvenance(root);
+	const fromProject = copyProject(root, layout, layoutName);
+
 	// Only an ejected tree needs rewriting: a build reaches the runtime by
 	// package name, which resolves without help.
 	if (vendored) {
 		rewriteTree(appOut, root, layout.runtimeDir);
+		for (const file of ["src/server.ts", "vite.config.ts"]) {
+			const path = join(root, file);
+			if (!existsSync(path)) continue;
+			const contents = readFileSync(path, "utf-8");
+			const rewritten = rewriteRuntimeImports(contents, path, root, layout.runtimeDir);
+			if (rewritten !== contents) writeFileSync(path, rewritten);
+		}
 	}
 
-	// Straight out of the template repo, byte for byte.
-	const previous = readProvenance(root);
-	const fromTemplate = copyTemplate(template, root, { layout, exclude, preserve });
-
-	// `.waniwani/` is not wiped between builds — `node_modules/` and `dist/`
-	// live there — so a file the template drops would otherwise sit in the
-	// output forever, and switching templates would leave the two mixed.
-	// Ejecting is left alone: that is a real repo, and git tracks deletions.
+	// `.waniwani/` is not wiped between builds (`node_modules/` and `dist/` live
+	// there), so a file a previous build wrote and this one does not would sit
+	// in the output forever. Ejecting is left alone: that is a real repo, and git
+	// tracks deletions.
+	const views = app.widgets.map((widget) => `src/views/${widget.name}.tsx`);
 	if (layoutName === "build") {
-		const current = new Set([...fromTemplate, ...GENERATED]);
-		for (const file of previous?.files ?? []) {
+		const current = new Set([...fromProject, ...GENERATED, ...views]);
+		for (const file of [...(previous?.files ?? []), ...(previous?.views ?? []), ".template.json"]) {
 			if (current.has(file)) continue;
 			rmSync(join(root, file), { force: true });
 		}
@@ -1240,77 +901,38 @@ export function generate(
 		"src/waniwani.ts",
 		generateServerApp(app, layout, {
 			runtime,
-			styleDomains: templateStyleDomains(template),
+			styleDomains: projectStyleDomains(),
 			version: appPackageJson?.version,
 		}),
 	);
-	// `src/views/` is shared: the template's own views sit alongside the app's,
-	// so it cannot be wiped. Only the entries a previous build wrote are
-	// removed, which is what clears a widget the app has since deleted.
-	const views = app.widgets.map((widget) => `src/views/${widget.name}.tsx`);
-	for (const stale of previous?.views ?? []) {
-		if (views.includes(stale) || fromTemplate.includes(stale)) continue;
-		rmSync(join(root, stale), { force: true });
-	}
 	for (const widget of app.widgets) {
-		emit(`src/views/${widget.name}.tsx`, generateWidgetShim(widget, layout));
+		emit(`src/views/${widget.name}.tsx`, generateWidgetShim(widget, layout, runtime));
 	}
 
-	const { packageJson, overrides } = generatePackageJson(app, appPackageJson, template, layout);
-
-	emit("tsconfig.json", `${JSON.stringify(generateTsconfig(template), null, 2)}\n`);
+	const { packageJson, overrides } = generatePackageJson(app, appPackageJson, layout);
+	emit("tsconfig.json", `${JSON.stringify(generateTsconfig(), null, 2)}\n`);
 	emit("package.json", `${JSON.stringify(packageJson, null, 2)}\n`);
-
-	// Only adjust a config this build actually placed. When an ejected repo
-	// keeps its own, the app's scoping decisions are the app's to make.
-	if (fromTemplate.includes("biome.json")) {
-		emit("biome.json", `${JSON.stringify(generateBiome(template, layout), null, 2)}\n`);
+	// Only adjust a config this build placed. When an ejected repo keeps its
+	// own, the app's scoping decisions are the app's to make.
+	if (fromProject.includes("biome.json")) {
+		emit("biome.json", `${JSON.stringify(generateBiome(layout), null, 2)}\n`);
 	}
 
-	// Provenance: which template produced this tree, and which files came from
-	// it — the second half is what lets the next build clean up after itself.
+	// Which kit wrote this tree, against which SDK, and which files: the last is
+	// what lets the next build clean up after itself.
 	emit(
-		".template.json",
+		PROVENANCE,
 		`${JSON.stringify(
 			{
-				source: template.source,
-				ref: template.ref,
-				sha: template.sha,
-				local: template.local,
-				manifest: manifest ? MANIFEST_FILE : undefined,
-				// Which generator wrote this tree, and the versions it was built
-				// against. A deployed app misbehaving is the case this serves:
-				// the tree itself then answers which template commit and which
-				// SDK it was built from, without a guess from the app's lockfile
-				// or from whatever the CLI happens to pin today.
-				//
-				// Two fields because there are two kinds of answer. `pins` is
-				// what this generator forced, and `peers` is what the app or the
-				// template chose while this generator only stated a floor — the
-				// SDK moved from the first to the second when it became a peer,
-				// and it is the one most worth reading back.
 				kit: PACKAGE_VERSION,
-				pins: Object.fromEntries(
-					Object.values(PINS).flatMap((group) =>
-						Object.entries(group).map(([name, pin]) => [name, pin.version]),
-					),
-				),
 				peers: Object.fromEntries(
 					Object.entries(FLOORS).flatMap(([kind, group]) =>
 						Object.keys(group).map((name) => [name, packageJson[kind as DependencyField]?.[name]]),
 					),
 				),
-				// What survived to the end, copied and generated alike. The
-				// copy is the raw list minus whatever a generated file replaced,
-				// and the generated half is here so that a build which stops
-				// emitting one — `src/docs.ts` when docs left the framework —
-				// cleans up the copy the previous build left behind.
-				files: [...new Set([...fromTemplate, ...GENERATED])].filter((file) =>
+				files: [...new Set([...fromProject, ...GENERATED])].filter((file) =>
 					existsSync(join(root, file)),
 				),
-				// Tracked separately because `src/views/` is shared with the
-				// template — the next build needs to know which entries were
-				// ours before it removes any.
 				views,
 			},
 			null,
@@ -1324,12 +946,5 @@ export function generate(
 		ignoreBuildOutput(app.root);
 	}
 
-	return {
-		outDir: root,
-		written,
-		overrides,
-		fromTemplate,
-		moved,
-		manifest: Boolean(manifest),
-	};
+	return { outDir: root, written, overrides, fromProject, moved };
 }

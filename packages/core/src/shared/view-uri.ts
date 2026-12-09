@@ -33,7 +33,7 @@ export type MetaCarrier = {
 /**
  * The view a `_meta` binds to, checking all three shapes in priority order:
  *
- * 1. `_meta.ui.resourceUri` — MCP Apps, nested (skybridge, ext-apps)
+ * 1. `_meta.ui.resourceUri` — MCP Apps, nested (the kit, ext-apps)
  * 2. `_meta["ui/resourceUri"]` — MCP Apps, flat (earlier drafts, still in the wild)
  * 3. `_meta["openai/outputTemplate"]` — OpenAI Apps SDK
  *

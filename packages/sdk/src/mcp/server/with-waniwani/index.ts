@@ -464,8 +464,8 @@ function createWrappedHandler(
  * into tool response `_meta.waniwani` so browser widgets can post events
  * directly to the Waniwani backend without a server-side proxy.
  *
- * Widget metadata declared on the tool **definition** (e.g. skybridge's
- * `registerWidget`, raw MCP `_meta["ui/resourceUri"]` / `_meta.ui.resourceUri`,
+ * Widget metadata declared on the tool **definition** (e.g. the kit's
+ * widgets, raw MCP `_meta["ui/resourceUri"]` / `_meta.ui.resourceUri`,
  * OpenAI's `_meta["openai/outputTemplate"]`) is also forwarded into each tool
  * result's `_meta`, so chat UIs that only see tool results (and not
  * `tools/list`) can still render widgets. Handler-set keys take precedence.
@@ -568,7 +568,7 @@ export async function withWaniwani(
 	// that is looked up by name and invoked by reference at call time
 	// (see @modelcontextprotocol/sdk/dist/esm/server/mcp.js:_createRegisteredTool),
 	// so reassigning `entry.handler` safely upgrades existing tools in place.
-	// Skybridge's McpServer subclass uses the same storage via `super.registerTool`.
+	// A framework's McpServer subclass that calls `super.registerTool` uses the same storage.
 	const registeredTools = (
 		server as unknown as {
 			_registeredTools?: Record<string, { handler?: unknown; _meta?: unknown }>;

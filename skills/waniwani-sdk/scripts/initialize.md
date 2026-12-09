@@ -1,6 +1,6 @@
 # Initialize MCP Distribution
 
-Step-by-step playbook for initializing a new MCP distribution project from the Waniwani template. Gathers context about the user's business, brand, and use case, then scaffolds a production-ready conversational flow with widgets.
+Step-by-step playbook for initializing a new MCP distribution project with `@waniwani/kit`. Gathers context about the user's business, brand, and use case, then scaffolds a production-ready conversational flow with widgets.
 
 ## Step 1: Gather Context (Interactive)
 
@@ -92,13 +92,14 @@ Wait for confirmation before proceeding.
 
 ## Step 3: Set Up the Project
 
-### 3a. Update package.json
-
-Replace the project name:
+### 3a. Scaffold with the kit
 
 ```bash
-# In package.json, update "name" to the project name (kebab-case)
+npx @waniwani/kit init {project-name} --yes
+cd {project-name}
 ```
+
+`init` writes `waniwani.config.ts`, one tool (`tools/search-products.ts`) and one widget (`widgets/product-list/`), and installs. Run it with `.` instead of a name to scaffold into the current folder. See [the kit quickstart](https://docs.waniwani.ai/kit/quickstart) for the flags.
 
 ### 3b. Set up .env
 
@@ -106,36 +107,24 @@ Replace the project name:
 cp .env.example .env
 ```
 
-Ask the user for their `WANIWANI_API_KEY` and update `.env`.
+Ask the user for their `WANIWANI_API_KEY` and update `.env`. Without a key the app still runs: flows need an explicit `store` (Step 5) and tracking is a no-op.
 
-### 3c. Install dependencies
+### 3c. Name the app
 
-```bash
-bun install
-```
+In `waniwani.config.ts`, set `name` (kebab-case, the MCP server id) and `title` (what hosts show to people). `init` already wrote both from the project name; adjust them if needed.
 
 ## Step 4: Remove Demo Content
 
-Delete the reference implementation (Alpine ski lessons):
+Delete the starter tool and widget once the real ones exist (keep them until Step 6 if you want a working reference):
 
 ```bash
-rm -rf server/src/journey/
+rm tools/search-products.ts
+rm -rf widgets/product-list
 ```
-
-Clear out `server/src/app.ts` to a clean starting point (keep the imports and server setup, remove all widget/tool registrations and the ski-lessons flow).
-
-Delete the demo widget components:
-
-```bash
-rm web/src/widgets/select-lesson-plan.tsx
-rm web/src/widgets/ski-pass-confirmation.tsx
-```
-
-Clear `web/src/index.css` to a minimal reset (keep the file, remove all lesson/ski-pass styles).
 
 ## Step 5: Scaffold the Flow
 
-Create the flow file at `server/src/journey/index.ts` (or a more descriptive name like `server/src/quote-flow/index.ts`).
+Create the flow at `flows/{flow-name}.ts`. A file under `flows/` that default-exports a compiled flow is registered as a tool, named after the flow's `id`.
 
 **Flow structure:**
 
@@ -143,7 +132,7 @@ Create the flow file at `server/src/journey/index.ts` (or a more descriptive nam
 import { createFlow, START, END } from "@waniwani/sdk/mcp";
 import { z } from "zod";
 
-export const {flowName} = createFlow({
+export default createFlow({
   id: "{flow_id}",
   title: "{Flow Title}",
   description: "{When should the AI trigger this? Be specific and action-oriented.}",
@@ -162,7 +151,7 @@ export const {flowName} = createFlow({
   // ... additional nodes for each step
   .addNode("show_{widget}", ({ state, showWidget }) =>
     showWidget({
-      tool: {widgetTool},
+      tool: "{widget-name}",
       data: { /* widget props from state */ },
       field: "{fieldToUpdate}",
     })
@@ -181,9 +170,11 @@ export const {flowName} = createFlow({
 4. **Show, don't tell** -- Use widgets for any step where visual presentation matters (pricing comparison, confirmation, summaries). A widget step is always more compelling than text.
 5. **Answers given up front** -- If the user says "I need insurance for my golden retriever Max", the model can send species, breed and name in one call: the flow holds the answers it has not asked yet and fills each question in when it gets there, so the user is never asked again. The model learns field names from the responses, so an open first question that should collect several answers lists their field names in its `context`.
 
+`compile()` with no argument uses hosted flow state and needs `WANIWANI_API_KEY`. To run without a key, import `MemoryKvStore` from `@waniwani/sdk/mcp` and call `.compile({ store: new MemoryKvStore() })`.
+
 ### If mocking data
 
-Create `server/src/journey/utils.ts` (or `server/src/{flow-name}/data.ts`) with realistic mock data:
+Create `lib/{flow-name}/data.ts` with realistic mock data:
 
 ```typescript
 // Mock data -- replace with real API calls
@@ -207,7 +198,7 @@ Use data from the user's website to make mocks realistic (real product names, re
 
 ### If integrating a real API
 
-Create `server/src/{flow-name}/api.ts`:
+Create `lib/{flow-name}/api.ts`:
 
 ```typescript
 const API_BASE = process.env.{SERVICE}_API_URL;
@@ -231,22 +222,39 @@ Add the env vars to `.env` and `.env.example`.
 
 ## Step 6: Scaffold Widgets
 
-For each widget, create a component in `web/src/widgets/`.
+Each widget is a folder under `widgets/`, named after the tool it becomes: `widget.ts` holds the contract, `ui.tsx` the component. The starter's `widgets/product-list/` is a complete example.
 
-### Widget component -- `web/src/widgets/{widget-name}.tsx`
+### Contract -- `widgets/{widget-name}/widget.ts`
+
+```typescript
+import { defineWidget } from "@waniwani/kit";
+import { z } from "zod";
+
+export default defineWidget({
+  title: "{Widget title}",
+  description: "{When the AI should show it, and what it must not repeat in text}",
+  data: {
+    // One schema: the tool's input, its structured output, and the props ui.tsx gets
+  },
+  hints: { readOnly: true },
+});
+```
+
+### Component -- `widgets/{widget-name}/ui.tsx`
 
 ```tsx
-import { useToolInfo } from "@/helpers";
-import { useOpenExternal } from "@waniwani/sdk/mcp/react";
+import { useLayout, useOpenExternal, useWidget } from "@waniwani/kit/web";
+import widget from "./widget.js";
 
 export default function {WidgetName}() {
-  const data = useToolInfo<"{widget-id}">();
+  const { data } = useWidget(widget);
   const openExternal = useOpenExternal();
+  const { theme } = useLayout();
 
   if (!data) return null;
 
   return (
-    <div className="{widget-name}">
+    <div className={theme === "dark" ? "dark" : ""}>
       {/* Widget UI */}
     </div>
   );
@@ -254,107 +262,37 @@ export default function {WidgetName}() {
 ```
 
 **Key points:**
-- Use `useToolInfo<"{widget-id}">()` from `@/helpers` for type-safe data access (not `useToolOutput` -- this is skybridge, not raw SDK)
-- Use `useOpenExternal()` for external links
-- All styling goes in `web/src/index.css`
+- `useWidget(widget)` gives typed data from the contract; no generated helpers.
+- Import every widget hook from `@waniwani/kit/web` (`useOpenExternal`, `useSendFollowUpMessage`, `useWidgetState`, `useWaniwani`, `getServerUrl`, ...).
+- A flow shows a widget with `showWidget({ tool: "{widget-name}", ... })`, using the folder name.
 
-### Widget styles -- `web/src/index.css`
+### Styles
 
-Style widgets using plain CSS with custom properties for brand colors:
+Style widgets with Tailwind utilities in `ui.tsx`. Brand colors go in the project stylesheet as theme tokens; see [the kit styling page](https://docs.waniwani.ai/kit/styling). Apply the brand colors and tone extracted from the user's website by the background agent.
 
-```css
-:root {
-  --brand-primary: {extracted-primary-color};
-  --brand-accent: {extracted-accent-color};
-  --brand-text: {extracted-text-color};
-  --brand-bg: {extracted-bg-color};
-}
+## Step 7: Register Everything
 
-.{widget-name} {
-  /* Widget-specific styles */
-  font-family: system-ui, sans-serif;
-  padding: 1rem;
-}
+Nothing to register. The kit reads the folders: every file in `tools/`, every folder in `widgets/` and every compiled flow in `flows/` becomes a tool, and the server is wrapped with `withWaniwani` for tracking. Run the build check to see what it found:
+
+```bash
+npx waniwani check
 ```
 
-Apply the brand colors and tone extracted from the user's website by the background agent.
+It lists every tool, widget and flow, and fails with a clear message on a broken contract or a `showWidget` that names a widget that does not exist.
 
-## Step 7: Register Everything in `server/src/app.ts`
+## Step 8: Endpoints (only if a widget calls the server)
 
-Wire up the flow and widgets:
-
-```typescript
-import "dotenv/config";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { withWaniwani } from "@waniwani/sdk/mcp";
-import { z } from "zod";
-import { {flowName} } from "./journey/index.js";
-
-const server = new McpServer(
-  { name: "{project-name}", version: "0.1.0" },
-  { capabilities: { logging: {} } },
-);
-
-// Register widgets
-server.resource(
-  "{widget-id}",
-  "ui://widgets/{widget-id}",
-  { mimeType: "text/html" },
-  async (uri) => ({
-    contents: [{ uri: uri.href, mimeType: "text/html", text: "" }],
-  }),
-);
-
-// Register widget display tools
-server.tool(
-  "{widget-id}",
-  "{Widget description for the AI}",
-  { /* input schema */ },
-  async (args) => ({
-    structuredContent: {
-      uiHint: "open",
-      content: [{ type: "resource", resource: { uri: "ui://widgets/{widget-id}" } }],
-      data: args,
-    },
-    content: [{ type: "text", text: "{text summary}" }],
-  }),
-);
-
-// Register flow
-server.tool({flowName}.id, {flowName}.description, {flowName}.inputSchema, {flowName}.handler);
-
-// Apply tracking
-withWaniwani(server);
-
-export { server };
-export type AppType = typeof server;
-```
-
-## Step 8: Update Helpers
-
-Ensure `web/src/helpers.ts` exports typed helpers:
-
-```typescript
-import { generateHelpers } from "skybridge/web";
-import type { AppType } from "../../server/src/index.js";
-
-export const { useToolInfo } = generateHelpers<AppType>();
-```
-
-This provides type-safe `useToolInfo<"widget-id">()` hooks that auto-complete widget names and infer data types.
+When a widget needs its own server (a booking, a price lookup), add `api/{path}.ts` with `defineEndpoint` and call it from the widget with ``fetch(`${getServerUrl()}/api/{path}`)``. See [the kit endpoints page](https://docs.waniwani.ai/kit/endpoints).
 
 ## Step 9: Build and Test
 
 ```bash
-# Build
-bun run build:alpic
-
-# Start dev server
-bun run dev
+npx waniwani check
+npm run dev
 ```
 
 Test the flow:
-1. Open the skybridge dev UI at `http://localhost:3000`
+1. `waniwani dev` serves the app locally. In a folder linked to an agent (`npx waniwani connect`), it also opens the Waniwani playground pointed at the local server.
 2. Trigger the flow by describing the use case naturally
 3. Walk through each step, verify widgets render correctly
 4. Check branding matches the user's website
@@ -387,16 +325,14 @@ After completing all steps, print:
 - Tracking instrumentation applied (node -> event mapping)
 - Widgets created
 - Data source (mocked or API-integrated)
-- How to run: `bun run dev`
-- How to deploy: Alpic (`alpic deploy`) or Vercel (`vercel`)
+- How to run: `npm run dev`
+- How to deploy: see [the kit deploy page](https://docs.waniwani.ai/kit/deploy) (Vercel or Docker)
 - Next steps: refine the flow, add more widgets, connect real APIs
 
 ## Important Notes
 
-- **This template uses skybridge**, not Next.js. Widgets live in `web/src/widgets/`, server code in `server/src/`.
-- **Use `useToolInfo<"name">()`** from `@/helpers` for widget data, not `useToolOutput` from the SDK directly.
-- **No `WidgetProvider` needed** -- skybridge handles widget lifecycle automatically.
-- **Styles go in `web/src/index.css`** -- plain CSS with custom properties, no Tailwind.
-- **`server/src/index.ts`** must export `AppType` for typed widget helpers to work.
-- **Brand extraction runs in the background** -- use the results when scaffolding widgets and CSS.
+- **The app is a kit app**: `tools/`, `widgets/<name>/` (`widget.ts` + `ui.tsx`), `flows/`, `api/`, and `waniwani.config.ts`. `.waniwani/` is build output and stays out of git.
+- **Widget data comes from `useWidget(widget)`** from `@waniwani/kit/web`, typed by the widget's own contract.
+- **Every widget hook comes from `@waniwani/kit/web`**, tracking (`useWaniwani`) included.
+- **Brand extraction runs in the background** -- use the results when scaffolding widgets and styles.
 - **Mock data should be realistic** -- use actual product names, prices, and features from the user's website.

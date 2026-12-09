@@ -282,7 +282,7 @@ describe("captureIntent against the real MCP SDK", () => {
 
 	test("recognizes a flow registered from its compiled config, the way the kit does", async () => {
 		// The kit never calls `flow.register()`: it hands `flow.config` and
-		// `flow.handler` to skybridge's `registerTool`, then wraps the server last.
+		// `flow.handler` to its own `registerTool`, then wraps the server last.
 		// The flow graph has to ride on that config for `withWaniwani` to treat
 		// the tool as a flow, both for intent capture and for funnel sync.
 		const { client: tracker, tracked } = mockClient("wwk_test");

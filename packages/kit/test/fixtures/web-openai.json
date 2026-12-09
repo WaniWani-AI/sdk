@@ -1,0 +1,1526 @@
+{
+  "log": [
+    {
+      "phase": "mount",
+      "from": "widget",
+      "message": {
+        "method": "ui/initialize",
+        "params": {
+          "appCapabilities": {
+            "tools": {
+              "listChanged": true
+            }
+          },
+          "appInfo": {
+            "name": "waniwani-kit",
+            "version": "<V>"
+          },
+          "protocolVersion": "2026-01-26"
+        },
+        "jsonrpc": "2.0",
+        "id": 0
+      }
+    },
+    {
+      "phase": "mount",
+      "from": "widget",
+      "message": {
+        "method": "ui/notifications/initialized",
+        "jsonrpc": "2.0"
+      }
+    },
+    {
+      "phase": "mount",
+      "from": "widget",
+      "message": {
+        "method": "ui/notifications/size-changed",
+        "params": {
+          "width": 1024,
+          "height": 0
+        },
+        "jsonrpc": "2.0"
+      }
+    },
+    {
+      "phase": "tool-input",
+      "from": "host",
+      "message": {
+        "method": "ui/notifications/tool-input",
+        "params": {
+          "arguments": {
+            "amount": 1
+          }
+        }
+      }
+    },
+    {
+      "phase": "tool-result",
+      "from": "host",
+      "message": {
+        "method": "ui/notifications/tool-result",
+        "params": {
+          "content": [
+            {
+              "type": "text",
+              "text": "done"
+            }
+          ],
+          "structuredContent": {
+            "amount": 2
+          },
+          "_meta": {
+            "viewUUID": "view-1",
+            "waniwani/widget": {
+              "endpoint": "https://events.example.com",
+              "sessionId": "session-1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "phase": "host-context",
+      "from": "host",
+      "message": {
+        "method": "ui/notifications/host-context-changed",
+        "params": {
+          "theme": "light",
+          "locale": "en_us",
+          "displayMode": "fullscreen",
+          "containerDimensions": {
+            "maxHeight": 900
+          }
+        }
+      }
+    },
+    {
+      "phase": "send",
+      "from": "widget",
+      "openai": "sendFollowUpMessage",
+      "args": [
+        {
+          "prompt": "hello",
+          "scrollToBottom": false
+        }
+      ]
+    },
+    {
+      "phase": "open",
+      "from": "widget",
+      "openai": "openExternal",
+      "args": [
+        {
+          "href": "https://example.com/x",
+          "redirectUrl": false
+        }
+      ]
+    },
+    {
+      "phase": "state set",
+      "from": "widget",
+      "openai": "setWidgetState",
+      "args": [
+        {
+          "privateContent": {},
+          "modelContent": {
+            "count": 1
+          }
+        }
+      ]
+    },
+    {
+      "phase": "state update",
+      "from": "widget",
+      "openai": "setWidgetState",
+      "args": [
+        {
+          "privateContent": {},
+          "modelContent": {
+            "count": 2
+          }
+        }
+      ]
+    },
+    {
+      "phase": "display mode",
+      "from": "widget",
+      "message": {
+        "method": "ui/request-display-mode",
+        "params": {
+          "mode": "pip"
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      }
+    },
+    {
+      "phase": "close",
+      "from": "widget",
+      "openai": "requestClose",
+      "args": []
+    },
+    {
+      "phase": "close",
+      "from": "widget",
+      "message": {
+        "method": "ui/notifications/request-teardown",
+        "params": {},
+        "jsonrpc": "2.0"
+      }
+    },
+    {
+      "phase": "size",
+      "from": "widget",
+      "message": {
+        "method": "ui/notifications/size-changed",
+        "params": {
+          "height": 300
+        },
+        "jsonrpc": "2.0"
+      }
+    },
+    {
+      "phase": "download",
+      "from": "widget",
+      "message": {
+        "method": "ui/download-file",
+        "params": {
+          "contents": [
+            {
+              "type": "resource",
+              "resource": {
+                "uri": "file:///a.txt",
+                "text": "a"
+              }
+            }
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": 2
+      }
+    },
+    {
+      "phase": "call tool",
+      "from": "widget",
+      "message": {
+        "method": "tools/call",
+        "params": {
+          "name": "echo",
+          "arguments": {
+            "q": 1
+          },
+          "_meta": {
+            "progressToken": 3
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 3
+      }
+    },
+    {
+      "phase": "upload",
+      "from": "widget",
+      "openai": "uploadFile",
+      "args": [
+        {
+          "type": "image/png",
+          "lastModified": "<TIME>",
+          "name": "x.png"
+        },
+        null
+      ]
+    },
+    {
+      "phase": "upload",
+      "from": "widget",
+      "openai": "setWidgetState",
+      "args": [
+        {
+          "privateContent": {},
+          "modelContent": {
+            "count": 2
+          },
+          "imageIds": [
+            "file-1"
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "download url",
+      "from": "widget",
+      "openai": "getFileDownloadUrl",
+      "args": [
+        {
+          "fileId": "file-1"
+        }
+      ]
+    },
+    {
+      "phase": "select files",
+      "from": "widget",
+      "openai": "selectFiles",
+      "args": []
+    },
+    {
+      "phase": "select files",
+      "from": "widget",
+      "openai": "setWidgetState",
+      "args": [
+        {
+          "privateContent": {},
+          "modelContent": {
+            "count": 2
+          },
+          "imageIds": [
+            "file-1",
+            "file-2"
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "open in app",
+      "from": "widget",
+      "openai": "setOpenInAppUrl",
+      "args": [
+        {
+          "href": "https://example.com/app"
+        }
+      ]
+    },
+    {
+      "phase": "modal open",
+      "from": "widget",
+      "openai": "requestModal",
+      "args": [
+        {
+          "params": {
+            "id": 7
+          }
+        }
+      ]
+    },
+    {
+      "phase": "second result",
+      "from": "host",
+      "message": {
+        "method": "ui/notifications/tool-result",
+        "params": {
+          "content": [],
+          "structuredContent": {
+            "amount": 3
+          },
+          "_meta": {
+            "viewUUID": "view-2"
+          }
+        }
+      }
+    }
+  ],
+  "snapshots": {
+    "mounted": {
+      "useWidget": {
+        "isLoading": true,
+        "isReady": false
+      },
+      "useWidgetState": {
+        "count": 0
+      },
+      "useLayout": {
+        "theme": "dark",
+        "maxHeight": 640,
+        "safeArea": {
+          "insets": {
+            "top": 1,
+            "right": 2,
+            "bottom": 3,
+            "left": 4
+          }
+        }
+      },
+      "useUser": {
+        "locale": "fr-FR",
+        "userAgent": {
+          "device": {
+            "type": "desktop"
+          },
+          "capabilities": {
+            "hover": true,
+            "touch": false
+          }
+        }
+      },
+      "useDisplayMode": "inline",
+      "useRequestModal": {
+        "isOpen": false
+      },
+      "useCallTool": {
+        "status": "idle"
+      },
+      "useWaniwani": {
+        "keys": [
+          "flush",
+          "identify",
+          "sessionId",
+          "track"
+        ],
+        "sessionId": null
+      }
+    },
+    "tool-input": {
+      "useWidget": {
+        "data": {
+          "amount": 1
+        },
+        "isLoading": true,
+        "isReady": false
+      },
+      "useWidgetState": {
+        "count": 0
+      },
+      "useLayout": {
+        "theme": "dark",
+        "maxHeight": 640,
+        "safeArea": {
+          "insets": {
+            "top": 1,
+            "right": 2,
+            "bottom": 3,
+            "left": 4
+          }
+        }
+      },
+      "useUser": {
+        "locale": "fr-FR",
+        "userAgent": {
+          "device": {
+            "type": "desktop"
+          },
+          "capabilities": {
+            "hover": true,
+            "touch": false
+          }
+        }
+      },
+      "useDisplayMode": "inline",
+      "useRequestModal": {
+        "isOpen": false
+      },
+      "useCallTool": {
+        "status": "idle"
+      },
+      "useWaniwani": {
+        "keys": [
+          "flush",
+          "identify",
+          "sessionId",
+          "track"
+        ],
+        "sessionId": null
+      }
+    },
+    "tool-result": {
+      "useWidget": {
+        "data": {
+          "amount": 2
+        },
+        "isLoading": false,
+        "isReady": true
+      },
+      "useWidgetState": {
+        "count": 0
+      },
+      "useLayout": {
+        "theme": "dark",
+        "maxHeight": 640,
+        "safeArea": {
+          "insets": {
+            "top": 1,
+            "right": 2,
+            "bottom": 3,
+            "left": 4
+          }
+        }
+      },
+      "useUser": {
+        "locale": "fr-FR",
+        "userAgent": {
+          "device": {
+            "type": "desktop"
+          },
+          "capabilities": {
+            "hover": true,
+            "touch": false
+          }
+        }
+      },
+      "useDisplayMode": "inline",
+      "useRequestModal": {
+        "isOpen": false
+      },
+      "useCallTool": {
+        "status": "idle"
+      },
+      "useWaniwani": {
+        "keys": [
+          "flush",
+          "identify",
+          "sessionId",
+          "track"
+        ],
+        "sessionId": null
+      }
+    },
+    "host-context": {
+      "useWidget": {
+        "data": {
+          "amount": 2
+        },
+        "isLoading": false,
+        "isReady": true
+      },
+      "useWidgetState": {
+        "count": 0
+      },
+      "useLayout": {
+        "theme": "light",
+        "maxHeight": 900,
+        "safeArea": {
+          "insets": {
+            "top": 1,
+            "right": 2,
+            "bottom": 3,
+            "left": 4
+          }
+        }
+      },
+      "useUser": {
+        "locale": "en-US",
+        "userAgent": {
+          "device": {
+            "type": "desktop"
+          },
+          "capabilities": {
+            "hover": true,
+            "touch": false
+          }
+        }
+      },
+      "useDisplayMode": "fullscreen",
+      "useRequestModal": {
+        "isOpen": false
+      },
+      "useCallTool": {
+        "status": "idle"
+      },
+      "useWaniwani": {
+        "keys": [
+          "flush",
+          "identify",
+          "sessionId",
+          "track"
+        ],
+        "sessionId": null
+      }
+    },
+    "send": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 0
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "open": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 0
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "state set": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 1
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "state update": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "display mode": {
+      "outcome": {
+        "ok": {
+          "mode": "pip"
+        }
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "close": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "size": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "download": {
+      "outcome": {
+        "ok": {}
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "idle"
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "call tool": {
+      "outcome": {
+        "ok": {
+          "content": [
+            {
+              "type": "text",
+              "text": "called"
+            }
+          ],
+          "structuredContent": {
+            "echoed": {
+              "q": 1
+            }
+          },
+          "isError": false,
+          "meta": {
+            "test/meta": 1
+          }
+        }
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "success",
+          "data": {
+            "content": [
+              {
+                "type": "text",
+                "text": "called"
+              }
+            ],
+            "structuredContent": {
+              "echoed": {
+                "q": 1
+              }
+            },
+            "isError": false,
+            "meta": {
+              "test/meta": 1
+            }
+          }
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "upload": {
+      "outcome": {
+        "ok": {
+          "fileId": "file-1",
+          "mimeType": "image/png"
+        }
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "success",
+          "data": {
+            "content": [
+              {
+                "type": "text",
+                "text": "called"
+              }
+            ],
+            "structuredContent": {
+              "echoed": {
+                "q": 1
+              }
+            },
+            "isError": false,
+            "meta": {
+              "test/meta": 1
+            }
+          }
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "download url": {
+      "outcome": {
+        "ok": {
+          "downloadUrl": "https://files/1"
+        }
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "success",
+          "data": {
+            "content": [
+              {
+                "type": "text",
+                "text": "called"
+              }
+            ],
+            "structuredContent": {
+              "echoed": {
+                "q": 1
+              }
+            },
+            "isError": false,
+            "meta": {
+              "test/meta": 1
+            }
+          }
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "select files": {
+      "outcome": {
+        "ok": [
+          {
+            "fileId": "file-2",
+            "mimeType": "image/png"
+          }
+        ]
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "success",
+          "data": {
+            "content": [
+              {
+                "type": "text",
+                "text": "called"
+              }
+            ],
+            "structuredContent": {
+              "echoed": {
+                "q": 1
+              }
+            },
+            "isError": false,
+            "meta": {
+              "test/meta": 1
+            }
+          }
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "open in app": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "success",
+          "data": {
+            "content": [
+              {
+                "type": "text",
+                "text": "called"
+              }
+            ],
+            "structuredContent": {
+              "echoed": {
+                "q": 1
+              }
+            },
+            "isError": false,
+            "meta": {
+              "test/meta": 1
+            }
+          }
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "modal open": {
+      "outcome": {
+        "ok": null
+      },
+      "values": {
+        "useWidget": {
+          "data": {
+            "amount": 2
+          },
+          "isLoading": false,
+          "isReady": true
+        },
+        "useWidgetState": {
+          "count": 2
+        },
+        "useLayout": {
+          "theme": "light",
+          "maxHeight": 900,
+          "safeArea": {
+            "insets": {
+              "top": 1,
+              "right": 2,
+              "bottom": 3,
+              "left": 4
+            }
+          }
+        },
+        "useUser": {
+          "locale": "en-US",
+          "userAgent": {
+            "device": {
+              "type": "desktop"
+            },
+            "capabilities": {
+              "hover": true,
+              "touch": false
+            }
+          }
+        },
+        "useDisplayMode": "fullscreen",
+        "useRequestModal": {
+          "isOpen": false
+        },
+        "useCallTool": {
+          "status": "success",
+          "data": {
+            "content": [
+              {
+                "type": "text",
+                "text": "called"
+              }
+            ],
+            "structuredContent": {
+              "echoed": {
+                "q": 1
+              }
+            },
+            "isError": false,
+            "meta": {
+              "test/meta": 1
+            }
+          }
+        },
+        "useWaniwani": {
+          "keys": [
+            "flush",
+            "identify",
+            "sessionId",
+            "track"
+          ],
+          "sessionId": null
+        }
+      }
+    },
+    "second result": {
+      "useWidget": {
+        "data": {
+          "amount": 3
+        },
+        "isLoading": false,
+        "isReady": true
+      },
+      "useWidgetState": {
+        "count": 2
+      },
+      "useLayout": {
+        "theme": "light",
+        "maxHeight": 900,
+        "safeArea": {
+          "insets": {
+            "top": 1,
+            "right": 2,
+            "bottom": 3,
+            "left": 4
+          }
+        }
+      },
+      "useUser": {
+        "locale": "en-US",
+        "userAgent": {
+          "device": {
+            "type": "desktop"
+          },
+          "capabilities": {
+            "hover": true,
+            "touch": false
+          }
+        }
+      },
+      "useDisplayMode": "fullscreen",
+      "useRequestModal": {
+        "isOpen": false
+      },
+      "useCallTool": {
+        "status": "success",
+        "data": {
+          "content": [
+            {
+              "type": "text",
+              "text": "called"
+            }
+          ],
+          "structuredContent": {
+            "echoed": {
+              "q": 1
+            }
+          },
+          "isError": false,
+          "meta": {
+            "test/meta": 1
+          }
+        }
+      },
+      "useWaniwani": {
+        "keys": [
+          "flush",
+          "identify",
+          "sessionId",
+          "track"
+        ],
+        "sessionId": null
+      }
+    }
+  },
+  "storage": {}
+}

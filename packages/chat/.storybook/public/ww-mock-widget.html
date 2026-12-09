@@ -184,7 +184,7 @@
       // otherwise the height would be measured before the text lands and the
       // readout would be clipped.
       updateReadout();
-      // Report in every mode (like a real skybridge widget, which reports its
+      // Report in every mode (like a real kit widget, which reports its
       // content size continuously via a ResizeObserver). In fullscreen this is
       // what would drive a resize feedback loop if the host applied it, so it
       // doubles as the regression check for that fix.
@@ -213,7 +213,7 @@
     document.addEventListener("DOMContentLoaded", function () {
       var app = el("div", { id: "app" });
       document.body.appendChild(app);
-      // Re-report on any content resize, mirroring skybridge. This is the pulse
+      // Re-report on any content resize, mirroring a kit widget. This is the pulse
       // that a host must not answer with a height change while fullscreen, or
       // widget and host chase each other's sizes forever.
       if (typeof ResizeObserver !== "undefined") {

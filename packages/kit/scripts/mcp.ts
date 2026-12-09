@@ -1,6 +1,6 @@
 /**
  * Minimal MCP client over Streamable HTTP, shared by probe.ts and
- * template-contract.ts. Payloads are `any`: the SDK owns the result schemas.
+ * contract.ts. Payloads are `any`: the SDK owns the result schemas.
  */
 
 /* biome-ignore-all lint/suspicious/noExplicitAny: live JSON-RPC payloads, see above */

@@ -1,0 +1,23 @@
+[
+	{ "name": "check-eligibility", "arguments": { "amount": 249.9, "country": "FR" } },
+	{ "name": "check-eligibility", "arguments": { "amount": 20 } },
+	{
+		"name": "select-plan",
+		"arguments": {
+			"amount": 249.9,
+			"merchant": "Boulanger",
+			"plans": [
+				{
+					"id": "x3",
+					"label": "3×",
+					"instalments": 3,
+					"monthly": 83.3,
+					"fee": 0,
+					"total": 249.9,
+					"tagline": "Interest free"
+				}
+			]
+		}
+	},
+	{ "name": "split_payment", "arguments": { "action": "start" } }
+]

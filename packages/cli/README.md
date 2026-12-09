@@ -6,7 +6,7 @@
 Try any local MCP server in the [Waniwani](https://app.waniwani.ai) playground.
 `waniwani` logs you in, links your repo to a Waniwani agent, and runs your dev
 server behind a public tunnel so the playground (and ChatGPT or Claude) can call
-it. Your server can be built on anything: the MCP TypeScript SDK, Skybridge,
+it. Your server can be built on anything: the MCP TypeScript SDK, the Waniwani kit,
 FastMCP behind a Node script, a Next.js route.
 
 ```bash
