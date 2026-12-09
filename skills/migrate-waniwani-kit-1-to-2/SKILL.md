@@ -49,30 +49,37 @@ Every export of `@waniwani/kit/web` keeps its name and behavior. Code that only 
 
    ```bash
    grep -rnE "skybridge" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' \
-     --exclude-dir=node_modules --exclude-dir=.waniwani --exclude-dir=dist .
+     --exclude-dir=node_modules --exclude-dir=.waniwani --exclude-dir=dist --exclude-dir=.agents --exclude-dir=.claude \
+     --exclude=package-lock.json --exclude=skills-lock.json .
    ```
+
+   Lockfiles are left out because the install in step 7 rewrites them, and `.agents/` and `.claude/` because they hold other tools' skills, not app code.
 
    Then apply each replacement. They are mechanical:
 
    - **Server URL.** Replace `window.skybridge?.serverUrl` and `window.skybridge.serverUrl` with `getServerUrl()`, and add `getServerUrl` to the file's import from `@waniwani/kit/web` (add `import { getServerUrl } from "@waniwani/kit/web";` if there is none). It works in components and in plain functions alike, and at module level too: the page sets the URL before the bundle runs.
 
      ```bash
-     grep -rlE "window\.skybridge\??\.serverUrl" --include='*.ts' --include='*.tsx' --exclude-dir=node_modules --exclude-dir=.waniwani . \
+     grep -rlE "window\.skybridge\??\.serverUrl" --include='*.ts' --include='*.tsx' --exclude-dir=node_modules --exclude-dir=.waniwani --exclude-dir=.agents --exclude-dir=.claude . \
        | xargs sed -i.bak -E 's/window\.skybridge\??\.serverUrl/getServerUrl()/g'
      ```
+
+     Other reads of the same global get the same replacement, for example `(globalThis as { skybridge?: { serverUrl?: string } }).skybridge?.serverUrl` or `(window as any).skybridge.serverUrl`: replace the whole expression with `getServerUrl()`. Search for them with `grep -rn "\.skybridge\b" --include='*.ts' --include='*.tsx' --exclude-dir=node_modules .`.
 
      `getServerUrl()` returns `""`, never `undefined`. An expression such as `getServerUrl() ?? ""` still works; a check written as `=== undefined` becomes `=== ""`, and `typeof window === "undefined" ? undefined : getServerUrl()` becomes `getServerUrl()`.
    - **Host type.** Replace `window.skybridge?.hostType` and `window.skybridge.hostType` with `window.waniwani?.hostType`.
    - **Scripts and tests that stand in for the widget page** (screenshot scripts, render scripts, e2e harnesses) set the global themselves. Rename it: `window.skybridge = {` becomes `window.waniwani = {`, with the same `hostType` and `serverUrl` fields.
 
      ```bash
-     grep -rl "window.skybridge = " --exclude-dir=node_modules --exclude-dir=.waniwani . \
+     grep -rl "window.skybridge = " --exclude-dir=node_modules --exclude-dir=.waniwani --exclude-dir=.agents --exclude-dir=.claude . \
        | xargs sed -i.bak 's/window\.skybridge = /window.waniwani = /g'
      ```
+   - **Test doubles.** A unit test that fakes the page with `globalThis.window = { skybridge: { serverUrl } }` renames the key: `{ waniwani: { serverUrl } }`. `getServerUrl()` reads `window.waniwani`, so the test keeps working.
+   - **Log assertions.** A test that filters `[skybridge]` lines (the old tool-result size warning) filters on `estimated model-visible tokens` instead: the kit prints that warning as `[waniwani] Tool "<name>" returned <n> estimated model-visible tokens`. Do not filter on `[waniwani]` alone, which other kit and SDK logs share.
    - **Tracking in a widget.** Replace `from "@waniwani/sdk/mcp/react/skybridge"` with `from "@waniwani/kit/web"`. If the file already imports from `@waniwani/kit/web`, merge the two imports.
 
      ```bash
-     grep -rl "@waniwani/sdk/mcp/react/skybridge" --exclude-dir=node_modules --exclude-dir=.waniwani . \
+     grep -rl "@waniwani/sdk/mcp/react/skybridge" --exclude-dir=node_modules --exclude-dir=.waniwani --exclude-dir=.agents --exclude-dir=.claude . \
        | xargs sed -i.bak 's#@waniwani/sdk/mcp/react/skybridge#@waniwani/kit/web#g'
      ```
    - **Type declarations.** Delete any `interface Window { skybridge: … }` the app declares.
