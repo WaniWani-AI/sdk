@@ -512,7 +512,7 @@ export function resolveWidgetAutoHeight(
  * @deprecated Prefer {@link resolveWidgetResourceUri} which also looks at
  * the cached tool definition metadata. This legacy helper only inspects
  * the tool result and misses spec-compliant widget servers that put
- * widget metadata on the tool definition only (skybridge,
+ * widget metadata on the tool definition only (the kit,
  * `@modelcontextprotocol/ext-apps`, raw MCP with `_meta`, OpenAI Apps SDK).
  */
 export function getResourceUri(output: unknown): string | undefined {

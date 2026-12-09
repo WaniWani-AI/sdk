@@ -73,7 +73,7 @@ grep -rn "useWaniwani\|WaniWani.chat\|createFrontendClient" --include="*.ts" --i
 grep -rn "@waniwani/sdk" package.json */package.json 2>/dev/null
 ```
 
-Record: SDK version, whether `withWaniwani(server)` wraps the server (with which options), every flow and its node graph, every tool, every widget, and which `useWaniwani` entry each widget imports. On skybridge hosts the import must be `@waniwani/sdk/mcp/react/skybridge`; the plain `@waniwani/sdk/mcp/react` entry called bare is a silent no-op, so a wrong import means every widget event silently drops.
+Record: SDK version, whether `withWaniwani(server)` wraps the server (with which options), every flow and its node graph, every tool, every widget, and which `useWaniwani` entry each widget imports. In a kit app the import must be `@waniwani/kit/web`; elsewhere, `@waniwani/sdk/mcp/react` needs the tool result's `_meta` as `toolResponseMetadata`. Called bare, the plain `@waniwani/sdk/mcp/react` entry is a silent no-op, so a wrong import means every widget event silently drops.
 
 ### Step 2: Collect every tracking call
 

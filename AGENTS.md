@@ -35,7 +35,7 @@ Same SDK, hosted features added when the key is present.
 - `waniwani()`, `tracking/*`, `createFrontendClient`, `EVENT_TYPES`, `withWaniwani`, `createTrackingRoute`, `widget-token`, `extractScopedClient` / `SCOPED_CLIENT_KEY` from `@waniwani/sdk` and `@waniwani/sdk/mcp`
 - `createKbClient` from `@waniwani/sdk/kb`
 - `useWaniwani` from `@waniwani/sdk/mcp/react` (also OSS — degrades to no-op without config; BYO endpoint also supported). Host-agnostic: takes the tool-response `_meta` as data via the `toolResponseMetadata` option, or an explicit `{ endpoint, source }`; it opens no host connection and reads no React context. Returns `{ sessionId, track, identify, flush }` where `track` is the same typed `TrackFn` as the server client; emits one `widget_render` automatically.
-- `useWaniwani` from `@waniwani/sdk/mcp/react/skybridge` — the skybridge-host adapter. Reads skybridge's `useToolInfo().responseMetadata` and feeds it to the core hook, so skybridge-hosted widgets call `useWaniwani()` bare. `skybridge` is an optional peer dependency.
+- `useWaniwani` from `@waniwani/kit/web` — the kit's widget hook: reads the tool result's `_meta` from the kit's runtime and feeds it to the core hook, so kit widgets call `useWaniwani()` bare. The SDK's old `@waniwani/sdk/mcp/react/skybridge` adapter is deprecated, does not build in a kit 2 app, and is removed in SDK 2.0.0 together with its optional `skybridge` peer. Never use it in new code or docs.
 - `WaniwaniChat` (hosted React chat — recommended), themes, `embed.js` (IIFE for non-React hosts), `styles.css` from `@waniwani/chat`. Both expose host-page tracking: `WaniWani.chat.track` / `.identify` on the embed global, `track` / `identify` on the `ChatHandle` ref.
 - `ChatEmbed` from `@waniwani/chat` — bare-bones bring-your-own-backend primitive (no `track`/`identify`). Exposed but **not** the recommended path for new code; reach for it only when self-hosting the chat backend.
 - `@waniwani/sdk` carries no chat code from 1.0.0: `@waniwani/sdk/chat` and `@waniwani/sdk/chat/styles.css` are gone, and the SDK has no dependency on `@waniwani/chat`. One file stays: `@waniwani/sdk/dist/chat/embed.js`, a 600-byte forwarder (`packages/sdk/src/chat/embed-forwarder.ts`) that loads `@waniwani/chat@1`'s embed for pages that still use the old CDN URL. 2.0.0 removes it. Never use it in new code or docs.
@@ -75,7 +75,7 @@ packages/
 │   │       │   ├── tracking-route.ts
 │   │       │   ├── widget-token.ts
 │   │       │   └── scoped-client.ts
-│   │       └── react/        # useWaniwani (+ the skybridge adapter)
+│   │       └── react/        # useWaniwani (+ the deprecated adapter removed in 2.0.0)
 │   ├── evals/flows/          # Live-model flow eval (release gate)
 │   └── scripts/              # Post-build: check the browser bundle
 ├── chat/                     # @waniwani/chat

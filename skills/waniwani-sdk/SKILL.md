@@ -164,7 +164,7 @@ npx skills add Waniwani-AI/sdk -s migrate-waniwani-kit-1-to-2
 
 | User wants to... | Playbook |
 |---|---|
-| Initialize a new MCP project from the template | [scripts/initialize.md](scripts/initialize.md) |
+| Initialize a new MCP project with the kit | [scripts/initialize.md](scripts/initialize.md) |
 | Create their first flow | [scripts/create-flow.md](scripts/create-flow.md) |
 | Tunnel the dev server for remote testing | [scripts/tunnel.md](scripts/tunnel.md) |
 
