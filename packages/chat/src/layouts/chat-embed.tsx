@@ -794,6 +794,8 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 								linkTracking={linkTracking}
 								showTableToolbar={showTableToolbar}
 								toolDefinitions={engine.toolDefinitions}
+								turnError={engine.turnError}
+								onRetry={engine.retry}
 								messageClassNames={{
 									message: classNames?.message,
 									userBubble: classNames?.userBubble,
