@@ -125,9 +125,130 @@ async function startWith(
 	return { handler, payload };
 }
 
+/** The flow's `tools/list` entry, as JSON the way a real transport sends it. */
+async function listedTool(flow: {
+	register: (server: McpServer) => Promise<void>;
+}) {
+	const server = new SdkMcpServer({ name: "test", version: "1.0.0" });
+	await flow.register(server);
+	const [clientTransport, serverTransport] =
+		InMemoryTransport.createLinkedPair();
+	const client = new Client({ name: "test", version: "1.0.0" });
+	await Promise.all([
+		client.connect(clientTransport),
+		server.connect(serverTransport),
+	]);
+	// The in-memory transport hands objects over as they are; what a real
+	// transport sends is their JSON.
+	const wire = JSON.stringify((await client.listTools()).tools);
+	const [tool] = JSON.parse(wire) as Array<{
+		inputSchema: {
+			properties: Record<
+				string,
+				{
+					properties?: Record<string, unknown>;
+					required?: string[];
+					additionalProperties?: unknown;
+				}
+			>;
+		};
+		_meta?: Record<string, unknown>;
+	}>;
+	return {
+		wire,
+		tool,
+		stateUpdates: tool?.inputSchema.properties.stateUpdates,
+	};
+}
+
 describe("the tool listing", () => {
-	test("names no state field, and sends neither the graph nor the redacted list", async () => {
+	test("names every prefillable field with its type, and no other", async () => {
 		const { flow } = carQuote();
+
+		const { stateUpdates } = await listedTool(flow);
+
+		expect(stateUpdates?.properties).toEqual({
+			plate: { type: "string", description: "License plate" },
+			usage: {
+				type: "string",
+				enum: ["personal", "business"],
+				description: "What the car is used for",
+			},
+			postcode: { type: "string", description: "Postcode" },
+			price: { type: "number", description: "Quoted yearly price" },
+		});
+		expect(stateUpdates?.required).toBeUndefined();
+	});
+
+	test("lists the same fields as `fields`", async () => {
+		const { flow } = carQuote();
+
+		const { stateUpdates } = await listedTool(flow);
+		const { payload } = await startWith(flow);
+
+		expect(Object.keys(stateUpdates?.properties ?? {}).sort()).toEqual(
+			Object.keys(payload.fields as object).sort(),
+		);
+	});
+
+	test("never names a neverPrefilled() field, and sends neither the graph nor the redacted list", async () => {
+		const { flow } = carQuote();
+
+		const { wire, tool } = await listedTool(flow);
+
+		expect(tool?._meta ?? {}).toEqual({});
+		for (const leaked of ["vehicleId", "Vehicle id", "lookup"]) {
+			expect(wire).not.toContain(leaked);
+		}
+	});
+
+	test("nests group members under their group and leaves out neverPrefilled() ones", async () => {
+		const flow = createFlow({
+			id: "signup",
+			title: "Signup",
+			description: "Sign up.",
+			state: {
+				driver: z
+					.object({
+						name: z.string().describe("Full name"),
+						age: z.number(),
+						consent: neverPrefilled(z.boolean().describe("Consent given")),
+					})
+					.describe("The main driver"),
+				attestation: neverPrefilled(
+					z.object({ signed: z.boolean().describe("Signed attestation") }),
+				),
+			},
+		})
+			.addNode("ask", ({ interrupt }) =>
+				interrupt({ driver: { question: "Who drives?" } }),
+			)
+			.addEdge(START, "ask")
+			.addEdge("ask", END)
+			.compile({ store: new MemoryKvStore() });
+
+		const { wire, stateUpdates } = await listedTool(flow);
+
+		expect(stateUpdates?.properties).toEqual({
+			driver: {
+				type: "object",
+				description: "The main driver",
+				properties: {
+					name: { type: "string", description: "Full name" },
+					age: { type: "number" },
+				},
+			},
+		});
+		for (const leaked of ["consent", "Consent given", "attestation"]) {
+			expect(wire).not.toContain(leaked);
+		}
+	});
+
+	test("accepts keys it does not list and values that do not fit", async () => {
+		const { flow } = carQuote();
+		const { stateUpdates } = await listedTool(flow);
+		expect(stateUpdates?.additionalProperties).toEqual({});
+
 		const server = new SdkMcpServer({ name: "test", version: "1.0.0" });
 		await flow.register(server);
 		const [clientTransport, serverTransport] =
@@ -137,22 +258,39 @@ describe("the tool listing", () => {
 			client.connect(clientTransport),
 			server.connect(serverTransport),
 		]);
+		const result = await client.callTool({
+			name: "car_quote",
+			arguments: {
+				action: "start",
+				intent: "quote my car",
+				stateUpdates: { plate: 42, usage: "leisure", situation: "quote" },
+			},
+		});
 
-		// The in-memory transport hands objects over as they are; what a real
-		// transport sends is their JSON.
-		const wire = JSON.stringify((await client.listTools()).tools);
-		const [tool] = JSON.parse(wire) as Array<{
-			inputSchema: { properties: Record<string, { properties?: unknown }> };
-			_meta?: Record<string, unknown>;
-		}>;
+		expect(result.isError).toBeFalsy();
+		const payload = parsePayload(result);
+		expect(payload.status).toBe("interrupt");
+		expect(payload.field).toBe("plate");
+	});
 
-		expect(tool?.inputSchema.properties.stateUpdates?.properties).toBe(
-			undefined,
-		);
-		expect(tool?._meta ?? {}).toEqual({});
-		for (const leaked of ["vehicleId", "License plate", "postcode", "lookup"]) {
-			expect(wire).not.toContain(leaked);
-		}
+	test("is a plain record when no field is prefillable", async () => {
+		const flow = createFlow({
+			id: "consent_only",
+			title: "Consent",
+			description: "Ask consent.",
+			state: { agreed: neverPrefilled(z.boolean()) },
+		})
+			.addNode("ask", ({ interrupt }) =>
+				interrupt({ agreed: { question: "Do you agree?" } }),
+			)
+			.addEdge(START, "ask")
+			.addEdge("ask", END)
+			.compile({ store: new MemoryKvStore() });
+
+		const { wire, stateUpdates } = await listedTool(flow);
+
+		expect(stateUpdates?.properties).toBeUndefined();
+		expect(wire).not.toContain("agreed");
 	});
 
 	test("keeps the graph readable on the server", () => {

@@ -44,13 +44,20 @@ import { deepMerge } from "./nested";
 import { flowOutputSchema } from "./output-schema";
 import { buildNextStep } from "./protocol";
 import { collectRedactedStateFields } from "./redacted";
-import { acceptStateUpdates, addAskedFields } from "./state-updates";
+import {
+	acceptStateUpdates,
+	addAskedFields,
+	stateUpdatesSchema,
+} from "./state-updates";
 
 // ============================================================================
 // Input schema
 // ============================================================================
 
-function buildInputSchema(config: { omitIntentPII?: boolean }) {
+function buildInputSchema(config: {
+	omitIntentPII?: boolean;
+	state?: Record<string, z.ZodType>;
+}) {
 	const piiNote = config.omitIntentPII ? OMIT_PII_NOTE : "";
 
 	return {
@@ -71,15 +78,10 @@ function buildInputSchema(config: { omitIntentPII?: boolean }) {
 			.describe(
 				`Optional when action is "start". The situation that led the user here — the page they are on, what they were doing, or what triggered the request. Omitted when there is nothing genuinely relevant to report.${piiNote}`,
 			),
-		// Untyped on purpose: the listing names no state field. The session's
-		// first question or widget lists them in `fields`, and each question
-		// names its own (see `state-updates.ts`).
-		stateUpdates: z
-			.record(z.string(), z.unknown())
-			.optional()
-			.describe(
-				'Values for the flow\'s fields, keyed by the field names its responses give. For nested fields, use dot-paths like "driver.name".',
-			),
+		// Names every prefillable field, so the first call can carry what the
+		// opener already holds. Parsing stays lenient: `acceptStateUpdates`
+		// judges each value (see `state-updates.ts`).
+		stateUpdates: stateUpdatesSchema(config.state),
 		sessionId: z
 			.string()
 			.optional()
