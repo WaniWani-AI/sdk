@@ -259,6 +259,9 @@ const NOT_SOURCE = new Set([
 /** Files the generator writes itself, on top of the project files. */
 const GENERATED = ["src/waniwani.ts", "tsconfig.json", "package.json", ".waniwani.json"];
 
+/** Project files `generate()` replaces with its own version: `biome.json` whenever it is copied. */
+const REPLACED = [...GENERATED, "biome.json"];
+
 /** Where a build records what it wrote, for the next build to clean up after. */
 const PROVENANCE = ".waniwani.json";
 
@@ -279,9 +282,20 @@ function* walk(dir: string): Generator<string> {
 	}
 }
 
-function write(file: string, contents: string): void {
+/**
+ * Write `file` unless it already holds `contents`. `waniwani dev` regenerates
+ * the output on every save, and a write with the same contents still restarts
+ * `tsx watch` (which drops Vite's hot reload) and reloads a view entry in Vite.
+ */
+function write(file: string, contents: string | Buffer): void {
+	if (existsSync(file) && readFileSync(file).equals(Buffer.from(contents))) return;
 	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, contents);
+}
+
+/** Copy one file, unless the destination already holds the same bytes. */
+function copyFile(source: string, destination: string): void {
+	write(destination, readFileSync(source));
 }
 
 /** Every file under `dir` as a path relative to it, slash-separated. */
@@ -350,8 +364,12 @@ function copyProject(root: string, layout: Layout, layoutName: LayoutName): stri
 				continue;
 			}
 		}
-		mkdirSync(dirname(destination), { recursive: true });
-		cpSync(join(PROJECT_DIR, from), destination);
+		// `generate()` writes these right after, so in the build output, which
+		// `waniwani dev` regenerates on every save, the template's copy would
+		// write each of them twice. Ejecting keeps the copy: in place, the app's
+		// package.json is read after it.
+		const replaced = layoutName === "build" && REPLACED.includes(to);
+		if (!replaced) copyFile(join(PROJECT_DIR, from), destination);
 		copied.push(to);
 	}
 	return copied;
@@ -403,18 +421,37 @@ function rewriteTree(dir: string, outDir: string, runtimeDir: string): void {
  * `data/`, whatever) and import them relatively as in any other project.
  *
  * `cpSync` refuses to copy a directory into itself and the build output lives
- * inside the app, so the tree is walked by hand.
+ * inside the app, so the tree is walked by hand. Only changed files are written,
+ * and a file the app no longer has is removed, so a save in `waniwani dev`
+ * touches the one file it changed.
+ *
+ * @returns the destination paths the app source accounts for
  */
-function copyAppSource(from: string, to: string): void {
+function copyAppSource(from: string, to: string, kept = new Set<string>()): Set<string> {
 	mkdirSync(to, { recursive: true });
+	kept.add(to);
 	for (const entry of readdirSync(from)) {
 		if (!isAppSource(from, entry)) continue;
 		const source = join(from, entry);
 		const destination = join(to, entry);
 		if (statSync(source).isDirectory()) {
-			copyAppSource(source, destination);
+			copyAppSource(source, destination, kept);
 		} else {
-			cpSync(source, destination);
+			copyFile(source, destination);
+			kept.add(destination);
+		}
+	}
+	return kept;
+}
+
+/** Remove everything under `dir` that `kept` does not name. */
+function removeStale(dir: string, kept: Set<string>): void {
+	for (const entry of readdirSync(dir)) {
+		const path = join(dir, entry);
+		if (!kept.has(path)) {
+			rmSync(path, { recursive: true, force: true });
+		} else if (statSync(path).isDirectory()) {
+			removeStale(path, kept);
 		}
 	}
 }
@@ -859,8 +896,7 @@ export function generate(
 	// is therefore a move rather than a copy: the originals go once the copy is
 	// on disk, so the repo keeps one copy of every file rather than two.
 	const appOut = join(root, layout.appDir);
-	rmSync(appOut, { recursive: true, force: true });
-	copyAppSource(app.root, appOut);
+	removeStale(appOut, copyAppSource(app.root, appOut));
 	const moved = root === app.root ? removeAppSource(app.root) : [];
 
 	const previous = readProvenance(root);
@@ -930,8 +966,8 @@ export function generate(
 						Object.keys(group).map((name) => [name, packageJson[kind as DependencyField]?.[name]]),
 					),
 				),
-				files: [...new Set([...fromProject, ...GENERATED])].filter((file) =>
-					existsSync(join(root, file)),
+				files: [...new Set([...fromProject, ...GENERATED])].filter(
+					(file) => file === PROVENANCE || existsSync(join(root, file)),
 				),
 				views,
 			},
