@@ -1,5 +1,11 @@
 # @waniwani/chat
 
+## 1.10.1
+
+### Patch Changes
+
+- [#248](https://github.com/WaniWani-AI/sdk/pull/248) [`0aa3a08`](https://github.com/WaniWani-AI/sdk/commit/0aa3a0841dc5857fbcdfde2f210d6e6ddbd0f0fb) Thanks [@pancakeInDev](https://github.com/pancakeInDev)! - A link that a widget opens (a button in an MCP App widget, through `ui/open-link`) now emits `link.clicked` to `onEvent`, with the address that opens, as a link in an assistant message does. Before, only links in the message text emitted it.
+
 ## 1.10.0
 
 ### Minor Changes

@@ -16,7 +16,7 @@
     },
     "packages/chat": {
       "name": "@waniwani/chat",
-      "version": "1.10.0",
+      "version": "1.10.1",
       "devDependencies": {
         "@ai-sdk/react": "^4.0.169",
         "@modelcontextprotocol/sdk": "^1.30.0",
@@ -82,7 +82,7 @@
     },
     "packages/kit": {
       "name": "@waniwani/kit",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "bin": {
         "waniwani": "dist/cli/index.js",
       },
