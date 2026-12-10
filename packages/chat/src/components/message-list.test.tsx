@@ -37,6 +37,10 @@ const { createRoot } = await import("react-dom/client");
 type Root = ReturnType<typeof createRoot>;
 
 const { MessageList, toolLabel } = await import("./message-list");
+const { WidgetEventsProvider } = await import("../embed/widget-events-context");
+const { createWidgetEventEmitter } = await import("../embed/widget-events");
+type WidgetEvent = import("../embed/widget-events").WidgetEvent;
+type LinkTracking = import("../lib/link-tracking").LinkTracking;
 
 const PDF = {
 	documentId: "doc_pdf",
@@ -285,6 +289,122 @@ describe("MessageList — parts an AI SDK 7 server adds", () => {
 		const widgets = container.querySelectorAll(".ww-widget");
 		expect(widgets).toHaveLength(1);
 		expect(widgets[0].getAttribute("data-display-mode")).toBe("inline");
+	});
+});
+
+describe("MessageList — a widget that opens a link", () => {
+	const opened: string[] = [];
+	const originalOpen = win.open;
+	beforeEach(() => {
+		opened.length = 0;
+		// biome-ignore lint/suspicious/noExplicitAny: test setup
+		(win as any).open = (url: string) => {
+			opened.push(url);
+			return null;
+		};
+	});
+	afterEach(() => {
+		win.open = originalOpen;
+	});
+
+	/** Mounts the card widget and has its frame send `ui/open-link`, the request a widget button makes. */
+	async function openLinkFromWidget(
+		url: string,
+		linkTracking?: LinkTracking,
+	): Promise<WidgetEvent[]> {
+		const assistant = await assistantFrom([
+			{ type: "start", messageId: "a1" },
+			{ type: "start-step" },
+			{
+				type: "tool-input-available",
+				toolCallId: "call_1",
+				toolName: "show_card",
+				dynamic: true,
+				input: { city: "Paris" },
+				toolMetadata: CARD_METADATA,
+			},
+			{
+				type: "tool-output-available",
+				toolCallId: "call_1",
+				dynamic: true,
+				output: {
+					content: [{ type: "text", text: "A card for Paris." }],
+					_meta: { ui: { resourceUri: "ui://acme/card.html" } },
+				},
+				toolMetadata: CARD_METADATA,
+			},
+			{ type: "finish-step" },
+			{ type: "finish", finishReason: "stop" },
+		]);
+		const emitter = createWidgetEventEmitter({ mode: "inline" });
+		const events: WidgetEvent[] = [];
+		emitter.subscribe((event) => events.push(event));
+
+		await act(async () => {
+			root.render(
+				createElement(
+					WidgetEventsProvider,
+					{ value: emitter },
+					createElement(MessageList, {
+						messages: [userTurn(), assistant],
+						status: "ready",
+						resourceEndpoint: "https://shop.example.com/api/waniwani/resource",
+						linkTracking,
+					}),
+				),
+			);
+		});
+
+		const iframe = container.querySelector("iframe");
+		if (!iframe?.contentWindow) {
+			throw new Error("the widget frame did not mount");
+		}
+		const request = new win.MessageEvent("message", {
+			data: {
+				jsonrpc: "2.0",
+				id: 7,
+				method: "ui/open-link",
+				params: { url },
+			},
+			// biome-ignore lint/suspicious/noExplicitAny: happy-dom's window type
+			source: iframe.contentWindow as any,
+		});
+		await act(async () => {
+			win.dispatchEvent(request);
+		});
+		return events.filter((event) => event.name === "link.clicked");
+	}
+
+	test("the link opens and link.clicked reports its address", async () => {
+		const clicks = await openLinkFromWidget("https://partner.com/depot?id=4");
+
+		expect(opened).toEqual(["https://partner.com/depot?id=4"]);
+		expect(clicks).toHaveLength(1);
+		expect(clicks[0]).toMatchObject({
+			name: "link.clicked",
+			mode: "inline",
+			properties: { url: "https://partner.com/depot?id=4" },
+		});
+	});
+
+	test("with link tracking, link.clicked reports the tagged address that opened", async () => {
+		const clicks = await openLinkFromWidget("https://partner.com/depot?id=4", {
+			allLinks: "utm_source=example.fr&utm_medium=referral",
+			sameSiteLinks: "utm_source=chat",
+		});
+
+		const tagged =
+			"https://partner.com/depot?id=4&utm_source=example.fr&utm_medium=referral";
+		expect(opened).toEqual([tagged]);
+		expect(clicks).toHaveLength(1);
+		expect(clicks[0]).toMatchObject({ properties: { url: tagged } });
+	});
+
+	test("a javascript: address neither opens nor reports a click", async () => {
+		const clicks = await openLinkFromWidget("javascript:alert(1)");
+
+		expect(opened).toEqual([]);
+		expect(clicks).toEqual([]);
 	});
 });
 

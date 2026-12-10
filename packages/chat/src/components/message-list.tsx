@@ -48,6 +48,7 @@ import {
 	shouldShowWorkingIndicator,
 	WorkingIndicator,
 } from "../ai-elements/working-indicator";
+import { useWidgetEvents } from "../embed/widget-events-context";
 import { useTranslation } from "../i18n";
 import { applyLinkTracking, type LinkTracking } from "../lib/link-tracking";
 import { cn } from "../lib/utils";
@@ -198,25 +199,27 @@ export function MessageList({
 	showTableToolbar = true,
 }: MessageListProps) {
 	const { t } = useTranslation();
+	const widgetEvents = useWidgetEvents();
 	const lastMessage = messages[messages.length - 1];
 	const hasMessages = messages.length > 0;
 
 	const isFullscreenActive = fullscreenToolCallId != null;
 
-	// Without link tracking the frame opens the link itself, as written.
-	const openWidgetLink = linkTracking
-		? (url: string) => {
-				window.open(
-					applyLinkTracking({
-						href: url,
-						pageUrl: window.location.href,
-						linkTracking,
-					}),
-					"_blank",
-					"noopener,noreferrer",
-				);
-			}
-		: undefined;
+	// A widget button opens its link through the frame (`ui/open-link`), so the
+	// click never reaches the scroller's anchor listener. It gets the same
+	// treatment here: the channel's link tracking parameters, then `link.clicked`
+	// with the address that opens.
+	const openWidgetLink = (url: string) => {
+		const href = linkTracking
+			? applyLinkTracking({
+					href: url,
+					pageUrl: window.location.href,
+					linkTracking,
+				})
+			: url;
+		widgetEvents.emit({ name: "link.clicked", properties: { url: href } });
+		window.open(href, "_blank", "noopener,noreferrer");
+	};
 	const welcomeBubble = (
 		<MessageContent>
 			<MessageResponse>{welcomeMessage}</MessageResponse>
