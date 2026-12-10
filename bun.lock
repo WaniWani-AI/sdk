@@ -82,7 +82,7 @@
     },
     "packages/kit": {
       "name": "@waniwani/kit",
-      "version": "2.0.0-beta.1",
+      "version": "2.0.0",
       "bin": {
         "waniwani": "dist/cli/index.js",
       },
@@ -128,7 +128,7 @@
     },
     "packages/sdk": {
       "name": "@waniwani/sdk",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "devDependencies": {
         "@ai-sdk/mcp": "^1.0.0",
         "@modelcontextprotocol/sdk": "^1.30.0",

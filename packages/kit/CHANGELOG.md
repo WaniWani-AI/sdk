@@ -1,5 +1,21 @@
 # @waniwani/kit
 
+## 2.0.0
+
+### Major Changes
+
+- [#244](https://github.com/WaniWani-AI/sdk/pull/244) [`0a0dfea`](https://github.com/WaniWani-AI/sdk/commit/0a0dfea397b295442d0b37d3ee2573f5abc27805) Thanks [@Scythe14](https://github.com/Scythe14)! - Kit 2 drops every name that came from Skybridge. Widgets read the server URL with `getServerUrl()` (new, usable outside components) or `useServerUrl()` from `@waniwani/kit/web`, and the widget page sets `window.waniwani` instead of `window.skybridge`. The `skybridge/web` import alias is gone: import from `@waniwani/kit/web`, including `useWaniwani` in place of the SDK's `@waniwani/sdk/mcp/react/skybridge` adapter. The widget's handshake name is `waniwani-kit`, and widget state outside ChatGPT is saved under `ww:`; state saved by 1.x still reads back. The `migrate-waniwani-kit-1-to-2` skill has a replacement for each name: `npx skills add WaniWani-AI/sdk -s migrate-waniwani-kit-1-to-2`.
+
+- [#244](https://github.com/WaniWani-AI/sdk/pull/244) [`0a0dfea`](https://github.com/WaniWani-AI/sdk/commit/0a0dfea397b295442d0b37d3ee2573f5abc27805) Thanks [@Scythe14](https://github.com/Scythe14)! - The kit now builds and serves your app with its own runtime. The MCP server, widget bundling, the dev server and the Vercel and Docker output all come from `@waniwani/kit`, with fewer third-party dependencies. Tools, widgets, flows and endpoints need no change, and every tool, resource and widget answers hosts exactly as before.
+  
+  - The project files ship inside the package; no template is downloaded at build time. `--template` and `WANIWANI_TEMPLATE` are refused.
+  - `waniwani init --host` takes `vercel`, `container` (Docker) or `none`, and refuses any other value.
+  - An ejected project is a plain Vite and MCP SDK project. Eject again to pick up 2.0.
+  - Widget code that used a Skybridge name (`window.skybridge`, `skybridge/web`, the SDK's Skybridge adapter) moves to `@waniwani/kit/web`, with a replacement for each name in the migration skill.
+  - Claude's widget domain is derived from the server's own URL. A server behind a proxy that forwarded its public URL in a header gets a new widget domain in Claude.
+  
+  Migrate with `npx skills add WaniWani-AI/sdk -s migrate-waniwani-kit-1-to-2`.
+
 ## 2.0.0-beta.1
 
 ### Major Changes
