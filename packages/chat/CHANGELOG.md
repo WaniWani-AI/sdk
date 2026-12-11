@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- [#247](https://github.com/WaniWani-AI/sdk/pull/247) [`510a784`](https://github.com/WaniWani-AI/sdk/commit/510a784beaba9ebb93cc229843f3e7dfc0bf2b82) Thanks [@pancakeInDev](https://github.com/pancakeInDev)! - The chat now sends `visitor.idSource` with each request: `customer` when the page set the visitor ID through `visitorId` or `setVisitorId()`, `generated` when the chat made it. Waniwani uses it to send chat events to the right visitor in your analytics tool, because an analytics ID and the chat's own visitor ID can both be random UUIDs. Nothing changes for your page.
+
 - [#248](https://github.com/WaniWani-AI/sdk/pull/248) [`0aa3a08`](https://github.com/WaniWani-AI/sdk/commit/0aa3a0841dc5857fbcdfde2f210d6e6ddbd0f0fb) Thanks [@pancakeInDev](https://github.com/pancakeInDev)! - A link that a widget opens (a button in an MCP App widget, through `ui/open-link`) now emits `link.clicked` to `onEvent`, with the address that opens, as a link in an assistant message does. Before, only links in the message text emitted it.
 
 ## 1.10.0
