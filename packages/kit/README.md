@@ -78,7 +78,7 @@ registers them come from the kit.
 ## Quickstart
 
 ```bash
-npx @waniwani/kit init oney
+npx @waniwani/kit@latest init oney
 cd oney && npm run dev
 ```
 
