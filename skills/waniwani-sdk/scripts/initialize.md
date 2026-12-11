@@ -109,7 +109,7 @@ Keep `@latest`: without it npx can reuse a kit it cached earlier. `init` writes 
 cp .env.example .env
 ```
 
-Ask the user for their `WANIWANI_API_KEY` and update `.env`. Without a key the app still runs: flows need an explicit `store` (Step 5) and tracking is a no-op.
+Ask the user to put their `WANIWANI_API_KEY` in `.env` themselves. Never ask them to paste the key in the chat, and never print `.env`. Without a key the app still runs: flows need an explicit `store` (Step 5) and tracking is a no-op.
 
 ### 3c. Name the app
 
