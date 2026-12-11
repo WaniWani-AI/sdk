@@ -1,8 +1,10 @@
 /**
  * Which `stateUpdates` values a call may write, and the fields a run has asked.
  *
- * The tool listing names no state field. The session's first question or
- * widget lists them in `fields` (see `listStateFields`), and each question
+ * The flow tool's `stateUpdates` parameter names every prefillable field in
+ * `tools/list` (see `stateUpdatesSchema`), so the first call can carry what
+ * the user's opener already holds. The session's first question or widget
+ * lists the same fields in `fields` (see `listStateFields`), and each question
  * names its own field again with a `fieldSchema`. A call may write:
  *
  * - the answer to a field the run has asked, as sent;
@@ -12,7 +14,7 @@
  *   locale) can be set at all.
  *
  * A field marked `neverPrefilled()` takes a value only once the run has asked
- * it, and `fields` leaves it out: a consent, an attestation, a widget pick
+ * it, and both the listing and `fields` leave it out: a consent, an attestation, a widget pick
  * that must happen on screen.
  *
  * Every other state field is listed and writable. A value the conversation
@@ -21,7 +23,7 @@
  * store keyed by `ctx.sessionId`.
  */
 
-import type { z } from "zod";
+import { z } from "zod";
 import type { FieldSchemaInfo, FlowContent } from "./@types";
 import { hasFieldMark, markField } from "./field-marks";
 import { introspectField } from "./field-schema";
@@ -96,6 +98,83 @@ export function listStateFields(
 		}
 	}
 	return Object.keys(listed).length > 0 ? listed : undefined;
+}
+
+const STATE_UPDATES_DESCRIPTION =
+	'Values for the flow\'s fields that the user has stated, keyed by field name. Every field is optional. A group takes an object or dot-paths like "driver.name". A response can also ask for a field that is not listed here: send its answer under the `field` name that response gives. A value that does not fit its field is dropped, and the flow asks for it.';
+
+/** One field's JSON Schema in the listing, from its `FieldSchemaInfo`. */
+function listedField(info: FieldSchemaInfo): Record<string, unknown> {
+	return {
+		...(info.type === "enum"
+			? { type: "string", enum: info.values }
+			: info.type === "unknown"
+				? {}
+				: { type: info.type }),
+		...(info.description ? { description: info.description } : {}),
+	};
+}
+
+/**
+ * A property that lists as `jsonSchema` in `tools/list` and accepts any value
+ * when the MCP server parses the call. Zod copies `.meta()` into the JSON
+ * Schema it emits, so the model sees each field's type and enum values, while
+ * the call never fails on a value that does not fit: `acceptStateUpdates`
+ * judges each value on its own and drops the ones that fail.
+ */
+function listedProperty(jsonSchema: Record<string, unknown>): z.ZodType {
+	return z.unknown().optional().meta(jsonSchema);
+}
+
+/**
+ * The `stateUpdates` parameter of the flow tool. It lists every field
+ * `listStateFields` returns, as an optional property with its type, enum
+ * values and description. A member of a `z.object` group sits under its group,
+ * which also takes dot-path keys. Keys it does not list are accepted, because a
+ * question can ask a `neverPrefilled()` field. A flow with no prefillable
+ * field gets a plain record.
+ */
+export function stateUpdatesSchema(
+	stateSchema: StateSchema | undefined,
+): z.ZodType<Record<string, unknown> | undefined> {
+	const fields = listStateFields(stateSchema);
+	if (!fields) {
+		return z
+			.record(z.string(), z.unknown())
+			.optional()
+			.describe(STATE_UPDATES_DESCRIPTION);
+	}
+	const properties: Record<string, Record<string, unknown>> = {};
+	for (const [path, info] of Object.entries(fields)) {
+		const dot = path.indexOf(".");
+		if (dot === -1) {
+			properties[path] = listedField(info);
+			continue;
+		}
+		const group = path.slice(0, dot);
+		if (!properties[group]) {
+			const groupDescription = stateSchema?.[group]?.description;
+			properties[group] = {
+				type: "object",
+				...(groupDescription ? { description: groupDescription } : {}),
+				properties: {},
+			};
+		}
+		const members = properties[group].properties as Record<string, unknown>;
+		members[path.slice(dot + 1)] = listedField(info);
+	}
+	return z
+		.object(
+			Object.fromEntries(
+				Object.entries(properties).map(([key, jsonSchema]) => [
+					key,
+					listedProperty(jsonSchema),
+				]),
+			),
+		)
+		.catchall(z.unknown())
+		.optional()
+		.describe(STATE_UPDATES_DESCRIPTION);
 }
 
 async function prefills(

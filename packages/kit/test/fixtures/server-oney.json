@@ -413,10 +413,26 @@
                   "type": "string"
                 },
                 "stateUpdates": {
-                  "description": "Values for the flow's fields, keyed by the field names its responses give. For nested fields, use dot-paths like \"driver.name\".",
+                  "description": "Values for the flow's fields that the user has stated, keyed by field name. Every field is optional. A group takes an object or dot-paths like \"driver.name\". A response can also ask for a field that is not listed here: send its answer under the `field` name that response gives. A value that does not fit its field is dropped, and the flow asks for it.",
                   "type": "object",
-                  "propertyNames": {
-                    "type": "string"
+                  "properties": {
+                    "amount": {
+                      "type": "number",
+                      "description": "Basket total in euros. Extract any figure the shopper mentions."
+                    },
+                    "country": {
+                      "type": "string",
+                      "enum": [
+                        "FR",
+                        "ES",
+                        "PT"
+                      ],
+                      "description": "Country the shopper is buying from. Default to FR unless they say otherwise."
+                    },
+                    "selectedPlanId": {
+                      "type": "string",
+                      "description": "The plan the shopper picked from the widget. Do NOT set this yourself."
+                    }
                   },
                   "additionalProperties": {}
                 },
