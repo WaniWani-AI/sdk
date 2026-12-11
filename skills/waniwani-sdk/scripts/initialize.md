@@ -95,9 +95,11 @@ Wait for confirmation before proceeding.
 ### 3a. Scaffold with the kit
 
 ```bash
-npx @waniwani/kit init {project-name} --yes
+npx @waniwani/kit@latest init {project-name} --yes
 cd {project-name}
 ```
+
+Keep `@latest`: without it npx can reuse a kit it cached earlier. `init` writes the newest published `@waniwani/sdk` into `package.json`, so a new app always starts on the latest kit and SDK. Never start from a copy of another app or of the old `mcp-distribution-template` repo: they pin old versions.
 
 `init` writes `waniwani.config.ts`, one tool (`tools/search-products.ts`) and one widget (`widgets/product-list/`), and installs. Run it with `.` instead of a name to scaffold into the current folder. See [the kit quickstart](https://docs.waniwani.ai/kit/quickstart) for the flags.
 
