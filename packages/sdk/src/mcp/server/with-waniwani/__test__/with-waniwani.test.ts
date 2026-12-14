@@ -2,8 +2,15 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { TrackInput } from "@waniwani/core/tracking/@types";
 import { z } from "zod";
 import { withWaniwani } from "../index.js";
-import { resetKeyCache } from "../poppy-session.js";
-import { muse, PAP_USER_ID } from "./test-helpers.js";
+import { resetPoppyCaches } from "../poppy-session.js";
+import {
+	AGENT_LIST_URL,
+	agentListResponse,
+	muse,
+	museListEntry,
+	PAP_USER_ID,
+	routeFetch,
+} from "./test-helpers.js";
 
 function mockClient() {
 	const tracked: TrackInput[] = [];
@@ -1110,6 +1117,7 @@ describe("withWaniwani and a PAP personal agent", () => {
 	let warn: ReturnType<typeof spyOn>;
 
 	beforeEach(() => {
+		resetPoppyCaches();
 		fetchSpy = spyOn(globalThis, "fetch").mockImplementation(muse.fetch);
 		warn = spyOn(console, "warn").mockImplementation(() => {});
 	});
@@ -1117,6 +1125,7 @@ describe("withWaniwani and a PAP personal agent", () => {
 	afterEach(() => {
 		fetchSpy.mockRestore();
 		warn.mockRestore();
+		resetPoppyCaches();
 	});
 
 	/** One `search` call with these request headers; returns the tracked event and the live extra. */
@@ -1269,7 +1278,7 @@ describe("withWaniwani and a PAP personal agent", () => {
 			async () => ({ content: [] }),
 		);
 		const token = await muse.token();
-		resetKeyCache();
+		resetPoppyCaches();
 		const extra = {
 			_meta: {},
 			requestInfo: {
@@ -1359,5 +1368,19 @@ describe("withWaniwani and a PAP personal agent", () => {
 
 		expect(event?.meta).not.toHaveProperty(["waniwani/sessionId"]);
 		expect(event?.source).toBeUndefined();
+	});
+
+	test("the wrapper reads the agent list at the client's API URL, so Muse keys come from the list", async () => {
+		fetchSpy.mockImplementation(
+			routeFetch({
+				[AGENT_LIST_URL]: () => agentListResponse([museListEntry()]),
+			}),
+		);
+
+		const { event } = await call({ "poppy-session": await muse.token() });
+
+		expect(event?.meta).toMatchObject({ "waniwani/sessionId": "poppy:task-1" });
+		const urls = fetchSpy.mock.calls.map(([url]: unknown[]) => String(url));
+		expect(urls).toEqual([AGENT_LIST_URL]);
 	});
 });

@@ -334,7 +334,12 @@ function createWrappedHandler(
 		// wait, so that flow calls change state in the order they arrive.
 		const poppyToken =
 			!ownsSession && headers && headerValue(headers, "poppy-session");
-		const poppy = poppyToken ? await verifyPoppySession(poppyToken) : undefined;
+		const poppy = poppyToken
+			? await verifyPoppySession(
+					poppyToken,
+					tracker._config.apiUrl ?? DEFAULT_BASE_URL,
+				)
+			: undefined;
 		if (poppyToken) {
 			// The check can wait for the agent's keys. Do not run a call that the
 			// client canceled in that time: a later call may have run already.
