@@ -182,8 +182,8 @@ npx skills add Waniwani-AI/sdk -s audit-tracking        # read-only audit of an 
 
 - **Starting a new app from a copy**: cloning `mcp-distribution-template`, a demo agent or another
   client's app starts on the old kit and SDK they pin. Scaffold with
-  `npx @waniwani/kit@latest init <name>` ([scripts/initialize.md](scripts/initialize.md)): it writes
-  the newest kit and SDK.
+  `npx @waniwani/kit@latest init <name>` ([scripts/initialize.md](scripts/initialize.md)), then check
+  that the SDK line in `package.json` is `^1` or higher.
 - **`createFlow().compile()` throws "no flow store configured"**: pass `{ store: new MemoryKvStore() }`
   for dev, set `WANIWANI_API_KEY` for the hosted store, or pass your own KV adapter.
 - **Creating multiple clients**: create one `waniwani()` in `lib/waniwani.ts` and import it everywhere.

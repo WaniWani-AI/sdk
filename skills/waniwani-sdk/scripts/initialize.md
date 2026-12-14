@@ -99,7 +99,7 @@ npx @waniwani/kit@latest init {project-name} --yes
 cd {project-name}
 ```
 
-Keep `@latest`: without it npx can reuse a kit it cached earlier. `init` writes the newest published `@waniwani/sdk` into `package.json`, so a new app always starts on the latest kit and SDK. Never start from a copy of another app or of the old `mcp-distribution-template` repo: they pin old versions.
+Keep `@latest`: without it npx can reuse a kit it cached earlier. Then read the `@waniwani/sdk` line in the new `package.json`. It must be `^1` or higher. Kit 2.0.0 and 2.0.1 write `^0.25.0`, one major behind. If you see that, set it to `^` followed by the version that `npm view @waniwani/sdk version` prints, before the first install. Never start from a copy of another app or of the old `mcp-distribution-template` repo: they pin old versions.
 
 `init` writes `waniwani.config.ts`, one tool (`tools/search-products.ts`) and one widget (`widgets/product-list/`), and installs. Run it with `.` instead of a name to scaffold into the current folder. See [the kit quickstart](https://docs.waniwani.ai/kit/quickstart) for the flags.
 
