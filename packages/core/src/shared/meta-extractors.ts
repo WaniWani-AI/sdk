@@ -117,6 +117,7 @@ const CLIENT_INFO_NAME_SOURCES: ReadonlyArray<{
 	{ needle: "chatgpt", source: "chatgpt" },
 	{ needle: "openai", source: "chatgpt" },
 	{ needle: "gemini", source: "gemini" },
+	{ needle: "muse", source: "muse" },
 ];
 
 export type ExtractSourceClientInfo = {

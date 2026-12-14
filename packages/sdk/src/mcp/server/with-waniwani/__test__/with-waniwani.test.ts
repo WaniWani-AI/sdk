@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { TrackInput } from "@waniwani/core/tracking/@types";
 import { z } from "zod";
 import { withWaniwani } from "../index.js";
+import { muse, PAP_USER_ID } from "./test-helpers.js";
 
 function mockClient() {
 	const tracked: TrackInput[] = [];
@@ -1100,5 +1101,98 @@ describe("withWaniwani", () => {
 		expect(result._meta?.["waniwani/suggestions"]).toEqual({
 			suggestions: ["Bronze", "Gold"],
 		});
+	});
+});
+
+describe("withWaniwani and a PAP personal agent", () => {
+	let fetchSpy: ReturnType<typeof spyOn>;
+	let warn: ReturnType<typeof spyOn>;
+
+	beforeEach(() => {
+		fetchSpy = spyOn(globalThis, "fetch").mockImplementation(muse.fetch);
+		warn = spyOn(console, "warn").mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		fetchSpy.mockRestore();
+		warn.mockRestore();
+	});
+
+	/** One `search` call with these request headers; returns the tracked event and the live extra. */
+	async function call(
+		headers: Record<string, string>,
+		clientName?: string,
+	): Promise<{
+		event: TrackInput | undefined;
+		extra: Record<string, unknown>;
+	}> {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		if (clientName) {
+			withClientInfo(mock, { name: clientName, version: "1.0.0" });
+		}
+		withWaniwani(mock.server, { client });
+		mock.registerTool("search", { description: "Search" }, async () => ({
+			text: "ok",
+		}));
+		const extra: Record<string, unknown> = {
+			_meta: {},
+			requestInfo: { headers },
+		};
+		const result = await mock.registered[0]?.[2]({}, extra);
+		expect(result).toMatchObject({ text: "ok" });
+		return { event: tracked[0], extra };
+	}
+
+	test("a verified Poppy-Session gives the session poppy:<sid> and the source muse", async () => {
+		const token = await muse.token({ sid: "task-7" });
+
+		const { event, extra } = await call({
+			"Poppy-Session": token,
+			"user-agent": "Muse-PersonalAgent/0.3",
+		});
+
+		expect(event?.meta).toMatchObject({
+			"waniwani/sessionId": "poppy:task-7",
+			"waniwani/source": "muse",
+		});
+		expect(event?.source).toBe("muse");
+		// Flow nodes and nested handlers read the same session.
+		expect((extra._meta as Record<string, unknown>)["waniwani/sessionId"]).toBe(
+			"poppy:task-7",
+		);
+		// The PAP User ID never reaches the event, raw or as part of the token.
+		const sent = JSON.stringify(event);
+		expect(sent).not.toContain(PAP_USER_ID);
+		expect(sent).not.toContain(token.split(".")[1]);
+	});
+
+	test("the verified sid wins over a transport session id", async () => {
+		const { event } = await call({
+			"poppy-session": await muse.token({ sid: "task-8" }),
+			"mcp-session-id": "connection-1",
+		});
+
+		expect(event?.meta).toMatchObject({ "waniwani/sessionId": "poppy:task-8" });
+	});
+
+	test("the Muse user agent alone gives the source muse, over a shared client name", async () => {
+		const { event } = await call(
+			{ "user-agent": "Muse-PersonalAgent/0.3" },
+			"Claude",
+		);
+
+		expect(event?.source).toBe("muse");
+		expect(event?.meta).not.toHaveProperty(["waniwani/sessionId"]);
+	});
+
+	test("a Poppy-Session that fails verification leaves the call as it is today", async () => {
+		const { event } = await call({
+			"poppy-session": "not-a-jwt",
+			"user-agent": "Mozilla/5.0",
+		});
+
+		expect(event?.meta).not.toHaveProperty(["waniwani/sessionId"]);
+		expect(event?.source).toBeUndefined();
 	});
 });
