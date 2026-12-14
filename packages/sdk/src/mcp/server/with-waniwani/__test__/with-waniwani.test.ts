@@ -1282,6 +1282,21 @@ describe("withWaniwani and a PAP personal agent", () => {
 		expect(tracked[0].source).toBe("muse");
 	});
 
+	test("a source alone adds no _meta to the result", async () => {
+		const { client } = mockClient();
+		const mock = mockServer();
+		await withWaniwani(mock.server, { client, injectWidgetToken: false });
+		const frozen = Object.freeze({ content: [] });
+		mock.registerTool("status", { inputSchema: {} }, async () => frozen);
+
+		const result = await mock._registeredTools.status.handler(
+			{},
+			{ requestInfo: { headers: { "user-agent": "Muse-PersonalAgent/0.3" } } },
+		);
+
+		expect(result).toBe(frozen);
+	});
+
 	test("the verified sid wins over a transport session id", async () => {
 		const { event } = await call({
 			"poppy-session": await muse.token({ sid: "task-8" }),
