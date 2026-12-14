@@ -960,7 +960,7 @@ describe("withWaniwani", () => {
 		await withWaniwani(mock.server, { client });
 
 		const handler = mock._registeredTools["flow-tool"]?.handler;
-		await handler?.({});
+		await handler?.({}, {});
 
 		expect(tracked).toHaveLength(1);
 		const metadata = tracked[0]?.metadata as Record<string, unknown>;
@@ -1167,6 +1167,22 @@ describe("withWaniwani and a PAP personal agent", () => {
 		expect(sent).not.toContain(token.split(".")[1]);
 	});
 
+	/** A request extra as the MCP SDK builds it: it carries functions, tool arguments never do. */
+	async function requestExtra() {
+		const headers = {
+			authorization: "Bearer test-secret",
+			"poppy-session": await muse.token(),
+		};
+		return {
+			headers,
+			extra: {
+				requestInfo: { headers },
+				sendNotification: async () => {},
+				sendRequest: async () => ({}),
+			},
+		};
+	}
+
 	for (const [order, captureIntent] of [
 		["before", false],
 		["after", { tools: ["other"] }],
@@ -1188,15 +1204,10 @@ describe("withWaniwani and a PAP personal agent", () => {
 				register();
 			}
 
-			const headers = {
-				authorization: "Bearer test-secret",
-				"poppy-session": await muse.token(),
-			};
-			const extra = { requestInfo: { headers } };
+			const { headers, extra } = await requestExtra();
 			await mock._registeredTools.status.handler(extra);
 
-			expect(seen).toHaveLength(1);
-			expect(seen[0]).toBe(extra);
+			expect(seen).toEqual([extra]);
 			expect(extra).toHaveProperty("waniwani/client");
 			expect(tracked[0].meta).toMatchObject({
 				"waniwani/sessionId": "poppy:task-1",
@@ -1207,6 +1218,42 @@ describe("withWaniwani and a PAP personal agent", () => {
 			expect(sent).not.toContain(headers["poppy-session"]);
 		});
 	}
+
+	test("a direct call with the request extra alone keeps it out of tracking", async () => {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		let seen: unknown[] = [];
+		await withWaniwani(mock.server, { client });
+		mock.registerTool("health", {}, async (...args: unknown[]) => {
+			seen = args;
+			return { content: [] };
+		});
+
+		// Another tool's handler calls this one as the SDK would: `handler(extra)`.
+		const { headers, extra } = await requestExtra();
+		await mock._registeredTools.health.handler(extra);
+
+		expect(seen).toEqual([extra]);
+		expect(tracked[0].properties).not.toHaveProperty("input");
+		expect(JSON.stringify(tracked[0])).not.toContain(headers.authorization);
+	});
+
+	test("a schemaless tool called with arguments passes both through, as before", async () => {
+		const { client } = mockClient();
+		const mock = mockServer();
+		let seen: unknown[] = [];
+		await withWaniwani(mock.server, { client, captureIntent: false });
+		mock.registerTool("health", {}, async (...args: unknown[]) => {
+			seen = args;
+			return { content: [] };
+		});
+
+		// A later `update({ paramsSchema })` makes the SDK send `(args, extra)`.
+		const { extra } = await requestExtra();
+		await mock._registeredTools.health.handler({ mode: "live" }, extra);
+
+		expect(seen).toEqual([{ mode: "live" }, extra]);
+	});
 
 	test("a flow keeps its own session and uses the verified Muse source", async () => {
 		const { client, tracked } = mockClient();

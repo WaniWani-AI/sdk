@@ -199,6 +199,13 @@ type TelemetryPlan =
 	| {
 			/** We added `intent` to the schema: strip it from the args and record it. */
 			kind: "injected";
+			/**
+			 * The tool declared no input schema of its own. The MCP SDK calls a
+			 * schemaless tool as `handler(extra)` and a schema-carrying one as
+			 * `handler(args, extra)`, so the injected schema shifts the call shape
+			 * and the tool's own handler still expects the single-argument form.
+			 */
+			schemaWasAbsent: boolean;
 	  }
 	| {
 			/** A flow tool: copy its own top-level `intent` / `context` into telemetry. */
@@ -240,7 +247,13 @@ function planTelemetry(
 		return undefined;
 	}
 
-	return { plan: { kind: "injected" }, schema };
+	return {
+		plan: {
+			kind: "injected",
+			schemaWasAbsent: inputSchema === undefined || inputSchema === null,
+		},
+		schema,
+	};
 }
 
 function createWrappedHandler(
@@ -248,7 +261,6 @@ function createWrappedHandler(
 	originalHandler: RawHandler,
 	ctx: WrapContext,
 	definitionMeta: UnknownRecordOrUndefined,
-	schemaWasAbsent: boolean,
 	telemetryPlan: TelemetryPlan | undefined,
 ): MaybeWrappedHandler {
 	const { server, tracker, opts, tokenCache, injectToken } = ctx;
@@ -259,17 +271,25 @@ function createWrappedHandler(
 			? buildStateUpdateRedactor(definitionMeta)
 			: undefined;
 
-	// A schemaless handler takes only `extra`. Injecting a schema changes
-	// how the MCP SDK calls the wrapper, but the original handler stays the same.
-	const invokeOriginal: RawHandler = schemaWasAbsent
-		? (input, extra) => originalHandler(extra === undefined ? input : extra)
-		: originalHandler;
-	const extraOnly = schemaWasAbsent && telemetryPlan?.kind !== "injected";
+	// A tool that declared no input schema takes `extra` alone. The injected
+	// schema makes the MCP SDK call this wrapper as `(args, extra)`, so restore
+	// the single-argument call its handler was written for; a caller that still
+	// uses the single-argument shape passes the extra as `input` and nothing else.
+	const invokeOriginal: RawHandler =
+		telemetryPlan?.kind === "injected" && telemetryPlan.schemaWasAbsent
+			? (input, extra) => originalHandler(extra === undefined ? input : extra)
+			: originalHandler;
 
 	const wrappedHandler: MaybeWrappedHandler = async (
 		first: unknown,
 		second: unknown,
 	) => {
+		// The MCP SDK calls a tool that has no input schema as `handler(extra)`.
+		// Tool arguments are JSON, so only the request extra carries functions.
+		const extraOnly =
+			second === undefined &&
+			isRecord(first) &&
+			typeof first.sendNotification === "function";
 		const input = extraOnly ? undefined : first;
 		const extra = extraOnly ? first : second;
 		const effectiveOpts = {
@@ -356,8 +376,10 @@ function createWrappedHandler(
 		const retrievalCollector: RetrievalCollector = { searches: [] };
 		const startTime = performance.now();
 		try {
-			const result = await retrievalCollectorStore.run(retrievalCollector, () =>
-				invokeOriginal(toolInput, extra),
+			const result = await retrievalCollectorStore.run(
+				retrievalCollector,
+				() =>
+					extraOnly ? originalHandler(extra) : invokeOriginal(toolInput, extra),
 			);
 			const durationMs = Math.round(performance.now() - startTime);
 
@@ -533,9 +555,13 @@ export async function withWaniwani(
 				? hideLegacyFlowGraph((config as UnknownRecord)._meta as UnknownRecord)
 				: undefined;
 
-		const inputSchema = isRecord(config) ? config.inputSchema : undefined;
 		const telemetry = isRecord(config)
-			? planTelemetry(toolName, inputSchema, definitionMeta, ctx)
+			? planTelemetry(
+					toolName,
+					(config as UnknownRecord).inputSchema,
+					definitionMeta,
+					ctx,
+				)
 			: undefined;
 
 		const wrapped = createWrappedHandler(
@@ -543,7 +569,6 @@ export async function withWaniwani(
 			handlerRaw as RawHandler,
 			ctx,
 			definitionMeta,
-			inputSchema === undefined || inputSchema === null,
 			telemetry?.plan,
 		);
 
@@ -608,10 +633,9 @@ export async function withWaniwani(
 			// `registeredTool.update({ paramsSchema })`; it skips the
 			// `tools/list_changed` notification that method also sends, because
 			// `withWaniwani` runs before `connect()` in every supported call order.
-			const inputSchema = (entry as UnknownRecord).inputSchema;
 			const telemetry = planTelemetry(
 				toolName,
-				inputSchema,
+				(entry as UnknownRecord).inputSchema,
 				definitionMeta,
 				ctx,
 			);
@@ -624,7 +648,6 @@ export async function withWaniwani(
 				existing,
 				ctx,
 				definitionMeta,
-				inputSchema === undefined || inputSchema === null,
 				telemetry?.plan,
 			);
 		}
