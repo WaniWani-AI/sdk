@@ -1282,6 +1282,29 @@ describe("withWaniwani and a PAP personal agent", () => {
 		expect(tracked[0].source).toBe("muse");
 	});
 
+	test("a call canceled during the check does not run, and a call without the header runs as before", async () => {
+		const { client } = mockClient();
+		const mock = mockServer();
+		let runs = 0;
+		await withWaniwani(mock.server, { client });
+		mock.registerTool("status", { inputSchema: {} }, async () => {
+			runs++;
+			return { content: [] };
+		});
+		const handler = mock._registeredTools.status.handler;
+		const controller = new AbortController();
+		const signal = controller.signal;
+		const headers = { "poppy-session": await muse.token() };
+
+		const pending = handler({}, { signal, requestInfo: { headers } });
+		controller.abort();
+
+		await expect(pending).rejects.toThrow();
+		expect(runs).toBe(0);
+		await handler({}, { signal, requestInfo: { headers: {} } });
+		expect(runs).toBe(1);
+	});
+
 	test("a source alone adds no _meta to the result", async () => {
 		const { client } = mockClient();
 		const mock = mockServer();

@@ -331,6 +331,11 @@ function createWrappedHandler(
 		// a call that carries one pays for the check.
 		const poppyToken = headers && headerValue(headers, "poppy-session");
 		const poppy = poppyToken ? await verifyPoppySession(poppyToken) : undefined;
+		if (poppyToken) {
+			// The check can wait for the agent's keys. Do not run a call that the
+			// client canceled in that time: a later call may have run already.
+			(extra as { signal?: AbortSignal }).signal?.throwIfAborted();
+		}
 
 		// Bridge transport-level session ID into _meta when the host doesn't
 		// include one directly: the verified PAP session, which lasts for the
