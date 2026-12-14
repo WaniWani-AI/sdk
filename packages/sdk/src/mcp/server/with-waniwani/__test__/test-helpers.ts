@@ -7,6 +7,18 @@ import type { TrackInput } from "@waniwani/core/tracking/@types";
 import { z } from "zod";
 import type { withWaniwani } from "../index.js";
 
+export const TEST_API_URL = "https://test.waniwani.ai";
+export const AGENT_LIST_URL = `${TEST_API_URL}/api/v2/agent-traffic/personal-agents`;
+
+/** The app's answer at `AGENT_LIST_URL`, in its usual envelope. */
+export function agentListResponse(agents: unknown[], version: unknown = 1) {
+	return Response.json({
+		success: true,
+		message: "success",
+		data: { version, agents },
+	});
+}
+
 /**
  * A tracker that records every event instead of sending it.
  *
@@ -37,7 +49,7 @@ export function mockClient(apiKey?: string) {
 				sources: async () => [],
 			},
 			_config: {
-				apiUrl: "https://test.waniwani.ai",
+				apiUrl: TEST_API_URL,
 				apiKey,
 				tracking: {
 					endpointPath: "/api/mcp/events/v2/batch",
@@ -256,3 +268,51 @@ async function fakeMuse() {
 }
 
 export const muse = await fakeMuse();
+
+/** A host fetch wrapper that throws before returning a promise. */
+export const fetchWithBlockedList = ((
+	input: string | URL | Request,
+	init?: RequestInit,
+) => {
+	const url = input instanceof Request ? input.url : String(input);
+	if (url === AGENT_LIST_URL) {
+		throw new TypeError("agent list blocked");
+	}
+	return muse.fetch(input, init);
+}) as typeof fetch;
+
+type Answer = (init?: RequestInit) => Response | Promise<Response>;
+
+/**
+ * A `fetch` that answers each URL in `routes` and sends any other request to
+ * the fake Muse (which answers 404 for a URL it does not serve). A function
+ * answers every request to its URL; an array answers in turn, then the fake
+ * Muse answers.
+ */
+export function routeFetch(
+	routes: Record<string, Answer | Answer[]>,
+): typeof fetch {
+	const queues = Object.fromEntries(
+		Object.entries(routes).map(([url, answer]) => [
+			url,
+			Array.isArray(answer) ? [...answer] : answer,
+		]),
+	);
+	return (async (input: string | URL | Request, init?: RequestInit) => {
+		const url = input instanceof Request ? input.url : String(input);
+		const route = queues[url];
+		const answer = Array.isArray(route) ? route.shift() : route;
+		return answer ? answer(init) : muse.fetch(input, init);
+	}) as unknown as typeof fetch;
+}
+
+/** The Muse entry of the agent list; `overrides` replaces its fields. */
+export function museListEntry(overrides: Record<string, unknown> = {}) {
+	return {
+		source: "muse",
+		issuer: MUSE_ISSUER,
+		userAgentTokens: ["muse-personalagent"],
+		keys: muse.keys,
+		...overrides,
+	};
+}

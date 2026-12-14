@@ -2,8 +2,16 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { TrackInput } from "@waniwani/core/tracking/@types";
 import { z } from "zod";
 import { withWaniwani } from "../index.js";
-import { resetKeyCache } from "../poppy-session.js";
-import { muse, PAP_USER_ID } from "./test-helpers.js";
+import { resetPoppyCaches } from "../poppy-session.js";
+import {
+	AGENT_LIST_URL,
+	agentListResponse,
+	fetchWithBlockedList,
+	muse,
+	museListEntry,
+	PAP_USER_ID,
+	routeFetch,
+} from "./test-helpers.js";
 
 function mockClient() {
 	const tracked: TrackInput[] = [];
@@ -1110,6 +1118,7 @@ describe("withWaniwani and a PAP personal agent", () => {
 	let warn: ReturnType<typeof spyOn>;
 
 	beforeEach(() => {
+		resetPoppyCaches();
 		fetchSpy = spyOn(globalThis, "fetch").mockImplementation(muse.fetch);
 		warn = spyOn(console, "warn").mockImplementation(() => {});
 	});
@@ -1117,6 +1126,7 @@ describe("withWaniwani and a PAP personal agent", () => {
 	afterEach(() => {
 		fetchSpy.mockRestore();
 		warn.mockRestore();
+		resetPoppyCaches();
 	});
 
 	/** One `search` call with these request headers; returns the tracked event and the live extra. */
@@ -1269,7 +1279,7 @@ describe("withWaniwani and a PAP personal agent", () => {
 			async () => ({ content: [] }),
 		);
 		const token = await muse.token();
-		resetKeyCache();
+		resetPoppyCaches();
 		const extra = {
 			_meta: {},
 			requestInfo: {
@@ -1292,6 +1302,31 @@ describe("withWaniwani and a PAP personal agent", () => {
 		expect(extra._meta).toMatchObject({ "waniwani/source": "muse" });
 		expect(tracked[0].meta).toMatchObject({ "waniwani/sessionId": "flow-1" });
 		expect(tracked[0].source).toBe("muse");
+	});
+
+	test("a flow tool returns its result when the list fetch throws synchronously", async () => {
+		fetchSpy.mockImplementation(fetchWithBlockedList);
+		const { client } = mockClient();
+		const mock = mockServer();
+		await withWaniwani(mock.server, { client, captureIntent: false });
+		mock.registerTool(
+			"quote",
+			{
+				inputSchema: { action: z.string(), sessionId: z.string() },
+				_meta: { "waniwani/flowGraph": { nodes: [{ id: "ask" }] } },
+			},
+			async () => ({ text: "quote ready" }),
+		);
+		const headers = { "Poppy-Session": await muse.token() };
+		const result = await mock._registeredTools.quote.handler(
+			{ action: "continue", sessionId: "flow-1" },
+			{ _meta: {}, requestInfo: { headers } },
+		);
+
+		expect(result).toMatchObject({ text: "quote ready" });
+		expect(fetchSpy.mock.calls.map(([url]: unknown[]) => String(url))).toEqual([
+			AGENT_LIST_URL,
+		]);
 	});
 
 	test("a call canceled during the check does not run, and a call without the header runs as before", async () => {
@@ -1359,5 +1394,118 @@ describe("withWaniwani and a PAP personal agent", () => {
 
 		expect(event?.meta).not.toHaveProperty(["waniwani/sessionId"]);
 		expect(event?.source).toBeUndefined();
+	});
+
+	test("the wrapper reads the agent list at the client's API URL, so Muse keys come from the list", async () => {
+		fetchSpy.mockImplementation(
+			routeFetch({
+				[AGENT_LIST_URL]: () => agentListResponse([museListEntry()]),
+			}),
+		);
+
+		const { event } = await call({ "poppy-session": await muse.token() });
+
+		expect(event?.meta).toMatchObject({ "waniwani/sessionId": "poppy:task-1" });
+		const urls = fetchSpy.mock.calls.map(([url]: unknown[]) => String(url));
+		expect(urls).toEqual([AGENT_LIST_URL]);
+	});
+
+	/** An agent that only the list names, by its user agent. */
+	const listOnlyAgent = (userAgentTokens: string[]) => ({
+		source: "test-agent",
+		issuer: "https://agent.example/poppy/agent.json",
+		userAgentTokens,
+		keys: [],
+	});
+
+	/** Serve this agent list, and load it with one call that has a Muse token. */
+	async function loadList(agents: unknown[]) {
+		fetchSpy.mockImplementation(
+			routeFetch({ [AGENT_LIST_URL]: () => agentListResponse(agents) }),
+		);
+		await call({ "poppy-session": await muse.token() });
+	}
+
+	test("a list user agent token names a call that no built-in rule names", async () => {
+		await loadList([museListEntry(), listOnlyAgent(["testagent-bot"])]);
+
+		const { event, extra } = await call(
+			{ "user-agent": "TestAgent-Bot/2.1" },
+			"Claude",
+		);
+
+		expect(event?.source).toBe("test-agent");
+		expect(extra._meta).toMatchObject({ "waniwani/source": "test-agent" });
+	});
+
+	test("the built-in header rules come before the list", async () => {
+		await loadList([
+			listOnlyAgent(["claude-user", "chatgpt-user", "muse-personalagent"]),
+			museListEntry(),
+		]);
+
+		for (const [userAgent, source] of [
+			["Claude-User", "claude"],
+			["ChatGPT-User/1.0", "chatgpt"],
+			["Muse-PersonalAgent/0.3", "muse"],
+		]) {
+			expect((await call({ "user-agent": userAgent })).event?.source).toBe(
+				source,
+			);
+		}
+	});
+
+	test("a call without a Poppy-Session header never loads the list", async () => {
+		const { event } = await call(
+			{ "user-agent": "TestAgent-Bot/2.1" },
+			"Some Client",
+		);
+
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(event?.source).toBe("Some Client");
+	});
+
+	test("a flow call with a token loads the list without waiting, and the list then names later calls", async () => {
+		let answer: (response: Response) => void = () => {};
+		fetchSpy.mockImplementation(
+			routeFetch({
+				[AGENT_LIST_URL]: [
+					() =>
+						new Promise<Response>((resolve) => {
+							answer = resolve;
+						}),
+				],
+			}),
+		);
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		await withWaniwani(mock.server, { client, captureIntent: false });
+		mock.registerTool(
+			"quote",
+			{
+				inputSchema: { action: z.string(), sessionId: z.string() },
+				_meta: { "waniwani/flowGraph": { nodes: [{ id: "ask" }] } },
+			},
+			async () => ({ content: [] }),
+		);
+		const headers = {
+			"poppy-session": await muse.token(),
+			"user-agent": "TestAgent-Bot/2.1",
+		};
+		const quote = () =>
+			mock._registeredTools.quote.handler(
+				{ action: "continue", sessionId: "flow-1" },
+				{ _meta: {}, requestInfo: { headers } },
+			);
+
+		await quote();
+		expect(tracked[0].source).toBeUndefined();
+		answer(agentListResponse([listOnlyAgent(["testagent-bot"])]));
+		await Bun.sleep(0);
+		await quote();
+
+		expect(tracked[1].source).toBe("test-agent");
+		const urls = fetchSpy.mock.calls.map(([url]: unknown[]) => String(url));
+		expect(urls).toEqual([AGENT_LIST_URL]);
 	});
 });
