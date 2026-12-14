@@ -41,6 +41,30 @@ export type PoppySession = { sessionId: string; source: string };
 
 class PoppyRefusal extends Error {}
 
+/** A public key that may verify `alg` signatures. */
+function isVerifyKey(key: unknown, alg: "ES256" | "PS384"): key is Jwk {
+	if (key === null || typeof key !== "object" || "d" in key) {
+		return false;
+	}
+	const jwk = key as Jwk;
+	if (
+		(jwk.use !== undefined && jwk.use !== "sig") ||
+		(jwk.alg !== undefined && jwk.alg !== alg) ||
+		(jwk.key_ops !== undefined &&
+			!(Array.isArray(jwk.key_ops) && jwk.key_ops.includes("verify")))
+	) {
+		return false;
+	}
+	return alg === "ES256"
+		? jwk.kty === "EC" &&
+				jwk.crv === "P-256" &&
+				typeof jwk.x === "string" &&
+				typeof jwk.y === "string"
+		: jwk.kty === "RSA" &&
+				typeof jwk.n === "string" &&
+				typeof jwk.e === "string";
+}
+
 function base64url(value: string): Uint8Array<ArrayBuffer> {
 	const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
 	return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -156,17 +180,16 @@ async function fetchAgentKeys(issuer: string): Promise<Jwk[]> {
 		throw new PoppyRefusal("the key set URL is not trusted");
 	}
 	const { keys } = await getJson(jwks.href, signal);
-	const namedKeys = (Array.isArray(keys) ? keys : []).filter(
+	const usable = (Array.isArray(keys) ? keys : []).filter(
 		(key) =>
-			key !== null &&
-			typeof key === "object" &&
-			typeof key.kid === "string" &&
-			key.kid.length > 0,
+			typeof key?.kid === "string" &&
+			key.kid.length > 0 &&
+			(isVerifyKey(key, "ES256") || isVerifyKey(key, "PS384")),
 	);
-	if (namedKeys.length === 0) {
-		throw new PoppyRefusal("the key set has no named keys");
+	if (usable.length === 0) {
+		throw new PoppyRefusal("the key set has no usable signing keys");
 	}
-	return namedKeys;
+	return usable;
 }
 
 // ponytail: one cache per process. A rotated agent key fails until the entry
@@ -234,10 +257,7 @@ async function verify(token: string): Promise<PoppySession | undefined> {
 	checkValidity(delegation.payload, now);
 	checkValidity(session.payload, now);
 	const agentKey = (await agentKeys(issuer)).find(
-		(key) =>
-			key.kid === kid &&
-			(key.use === undefined || key.use === "sig") &&
-			(key.alg === undefined || key.alg === alg),
+		(key) => key.kid === kid && isVerifyKey(key, alg),
 	);
 	if (!agentKey || !(await verifySignature(delegation, agentKey, alg))) {
 		throw new PoppyRefusal("the delegation signature does not verify");
@@ -245,15 +265,7 @@ async function verify(token: string): Promise<PoppySession | undefined> {
 
 	// The delegated key in `cnf.jwk` signs the Session JWT.
 	const delegatedKey = (cnf as { jwk?: Jwk } | undefined)?.jwk;
-	if (
-		!delegatedKey ||
-		typeof delegatedKey !== "object" ||
-		delegatedKey.kty !== "EC" ||
-		delegatedKey.crv !== "P-256" ||
-		typeof delegatedKey.x !== "string" ||
-		typeof delegatedKey.y !== "string" ||
-		"d" in delegatedKey
-	) {
+	if (!isVerifyKey(delegatedKey, "ES256")) {
 		throw new PoppyRefusal("the delegated key is not a public P-256 key");
 	}
 	if (!(await verifySignature(session, delegatedKey, "ES256"))) {

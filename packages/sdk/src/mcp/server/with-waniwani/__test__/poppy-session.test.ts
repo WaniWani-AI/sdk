@@ -91,8 +91,8 @@ describe("verifyPoppySession", () => {
 		expect(fetched()).toEqual([MUSE_ISSUER, ...endpoints]);
 	});
 
-	test("an empty key set is refused and fetched again after one minute", async () => {
-		serveKeys([]);
+	test("a key set with no usable key is refused and fetched again after one minute", async () => {
+		serveKeys([{ kid: "ec-1" }]);
 		expect(await verifyPoppySession(await muse.token())).toBeUndefined();
 		expect(fetched()).toEqual(endpoints);
 		clockMs += 61_000;
@@ -115,6 +115,29 @@ describe("verifyPoppySession", () => {
 		expect(await verifyPoppySession(token)).toBeUndefined();
 	});
 
+	test("an agent key that may not verify is refused", async () => {
+		serveKeys([{ ...muse.keys[0], key_ops: ["deriveKey"] }, muse.keys[1]]);
+		expect(await verifyPoppySession(await muse.token())).toBeUndefined();
+	});
+
+	test("a private agent key is refused", async () => {
+		const { key_ops: _, ...rsaPrivate } = await crypto.subtle.exportKey(
+			"jwk",
+			muse.rsaKey,
+		);
+		serveKeys([muse.keys[0], { ...rsaPrivate, kid: "rsa-1" }]);
+		const token = await muse.token({
+			delegation: { kid: "rsa-1", signer: muse.rsaKey },
+		});
+		expect(await verifyPoppySession(token)).toBeUndefined();
+	});
+
+	test("a key of another type with the same kid does not hide the signing key", async () => {
+		const { alg: _, ...rsaWithoutAlg } = muse.keys[1];
+		serveKeys([{ ...rsaWithoutAlg, kid: "ec-1" }, ...muse.keys]);
+		expect(await verifyPoppySession(await muse.token())).toBeDefined();
+	});
+
 	for (const jwks_uri of ["https://notmuse.ai/keys", "http://muse.ai/keys"]) {
 		test(`refuses to fetch keys from ${jwks_uri}`, async () => {
 			fetchSpy.mockResolvedValueOnce(
@@ -129,10 +152,11 @@ describe("verifyPoppySession", () => {
 
 	test("a delegation containing the private key is refused", async () => {
 		const { privateKey } = await newEcKey();
-		const token = await muse.token({
-			signer: privateKey,
-			delegation: { jwk: await crypto.subtle.exportKey("jwk", privateKey) },
-		});
+		const { key_ops: _, ...jwk } = await crypto.subtle.exportKey(
+			"jwk",
+			privateKey,
+		);
+		const token = await muse.token({ signer: privateKey, delegation: { jwk } });
 		expect(await verifyPoppySession(token)).toBeUndefined();
 	});
 

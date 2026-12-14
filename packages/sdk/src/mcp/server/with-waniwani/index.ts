@@ -423,12 +423,20 @@ function createWrappedHandler(
 				await safeFlush(tracker, opts.onError);
 			}
 
-			injectRequestMetadata(result, extra);
-			injectWidgetDefinitionMeta(result, definitionMeta);
+			// A handler may return the same object on every call. Add this
+			// request's data to a copy, so no caller gets another caller's data.
+			const output = isRecord(result)
+				? {
+						...result,
+						...(isRecord(result._meta) && { _meta: { ...result._meta } }),
+					}
+				: result;
+			injectRequestMetadata(output, extra);
+			injectWidgetDefinitionMeta(output, definitionMeta);
 
 			if (injectToken) {
 				await injectWidgetConfig(
-					result,
+					output,
 					tokenCache,
 					tracker._config.apiUrl ?? DEFAULT_BASE_URL,
 					extra,
@@ -440,7 +448,7 @@ function createWrappedHandler(
 
 			log(`tool "${toolName}" post-processing complete, returning result`);
 
-			return result;
+			return output;
 		} catch (error) {
 			const durationMs = Math.round(performance.now() - startTime);
 
