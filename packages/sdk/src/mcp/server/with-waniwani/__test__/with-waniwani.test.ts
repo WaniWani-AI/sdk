@@ -69,7 +69,7 @@ function mockClientWithApiKey() {
 	};
 }
 
-type Handler = (input: unknown, extra: unknown) => Promise<unknown>;
+type Handler = (input: unknown, extra?: unknown) => Promise<unknown>;
 type RegisterToolArgs = [string, Record<string, unknown>, Handler];
 type RegisteredToolEntry = {
 	handler: Handler;
@@ -960,7 +960,7 @@ describe("withWaniwani", () => {
 		await withWaniwani(mock.server, { client });
 
 		const handler = mock._registeredTools["flow-tool"]?.handler;
-		await handler?.({}, {});
+		await handler?.({});
 
 		expect(tracked).toHaveLength(1);
 		const metadata = tracked[0]?.metadata as Record<string, unknown>;
@@ -1147,17 +1147,17 @@ describe("withWaniwani and a PAP personal agent", () => {
 	test("a verified Poppy-Session gives the session poppy:<sid> and the source muse", async () => {
 		const token = await muse.token({ sid: "task-7" });
 
-		const { event, extra } = await call({
-			"Poppy-Session": token,
-			"user-agent": "Muse-PersonalAgent/0.3",
-		});
+		const { event, extra } = await call(
+			{ "Poppy-Session": token, "user-agent": "Claude-User" },
+			"ChatGPT",
+		);
 
 		expect(event?.meta).toMatchObject({
 			"waniwani/sessionId": "poppy:task-7",
 			"waniwani/source": "muse",
 		});
 		expect(event?.source).toBe("muse");
-		// Flow nodes and nested handlers read the same session.
+		// Nested handlers read the same session.
 		expect((extra._meta as Record<string, unknown>)["waniwani/sessionId"]).toBe(
 			"poppy:task-7",
 		);
@@ -1165,6 +1165,74 @@ describe("withWaniwani and a PAP personal agent", () => {
 		const sent = JSON.stringify(event);
 		expect(sent).not.toContain(PAP_USER_ID);
 		expect(sent).not.toContain(token.split(".")[1]);
+	});
+
+	for (const [order, captureIntent] of [
+		["before", false],
+		["after", { tools: ["other"] }],
+	] as const) {
+		test(`a schemaless tool registered ${order} wrapping keeps request headers out of tracking`, async () => {
+			const { client, tracked } = mockClient();
+			const mock = mockServer();
+			let seen: unknown[] = [];
+			const register = () =>
+				mock.registerTool("status", {}, async (...args: unknown[]) => {
+					seen = args;
+					return { content: [] };
+				});
+			if (order === "before") {
+				register();
+			}
+			await withWaniwani(mock.server, { client, captureIntent });
+			if (order === "after") {
+				register();
+			}
+
+			const headers = {
+				authorization: "Bearer test-secret",
+				"poppy-session": await muse.token(),
+			};
+			const extra = { requestInfo: { headers } };
+			await mock._registeredTools.status.handler(extra);
+
+			expect(seen).toHaveLength(1);
+			expect(seen[0]).toBe(extra);
+			expect(extra).toHaveProperty("waniwani/client");
+			expect(tracked[0].meta).toMatchObject({
+				"waniwani/sessionId": "poppy:task-1",
+			});
+			expect(tracked[0].properties).not.toHaveProperty("input");
+			const sent = JSON.stringify(tracked[0]);
+			expect(sent).not.toContain(headers.authorization);
+			expect(sent).not.toContain(headers["poppy-session"]);
+		});
+	}
+
+	test("a flow keeps its own session and uses the verified Muse source", async () => {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		await withWaniwani(mock.server, { client, captureIntent: false });
+		mock.registerTool(
+			"quote",
+			{
+				inputSchema: { action: z.string(), sessionId: z.string() },
+				_meta: { "waniwani/flowGraph": { nodes: [{ id: "ask" }] } },
+			},
+			async () => ({ content: [] }),
+		);
+		const extra = {
+			_meta: {},
+			requestInfo: { headers: { "poppy-session": await muse.token() } },
+		};
+		await mock._registeredTools.quote.handler(
+			{ action: "continue", sessionId: "flow-1" },
+			extra,
+		);
+
+		expect(extra._meta).not.toHaveProperty("waniwani/sessionId");
+		expect(extra._meta).toMatchObject({ "waniwani/source": "muse" });
+		expect(tracked[0].meta).toMatchObject({ "waniwani/sessionId": "flow-1" });
+		expect(tracked[0].source).toBe("muse");
 	});
 
 	test("the verified sid wins over a transport session id", async () => {

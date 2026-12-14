@@ -39,6 +39,8 @@ type Jwt = {
 
 export type PoppySession = { sessionId: string; source: string };
 
+class PoppyRefusal extends Error {}
+
 function base64url(value: string): Uint8Array<ArrayBuffer> {
 	const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
 	return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -47,7 +49,7 @@ function base64url(value: string): Uint8Array<ArrayBuffer> {
 function decodeJwt(token: string): Jwt {
 	const [header, payload, signature, extra] = token.split(".");
 	if (!header || !payload || !signature || extra !== undefined) {
-		throw new Error("it is not a compact JWT");
+		throw new PoppyRefusal("it is not a compact JWT");
 	}
 	try {
 		const json = (part: string) =>
@@ -60,7 +62,22 @@ function decodeJwt(token: string): Jwt {
 		};
 	} catch {
 		// A parse error can quote the payload, and the payload holds `sub`.
-		throw new Error("it is not a JWT");
+		throw new PoppyRefusal("it is not a JWT");
+	}
+}
+
+function checkValidity({ exp, nbf }: Jwt["payload"], now: number): void {
+	if (
+		exp !== undefined &&
+		(typeof exp !== "number" || exp + SKEW_SECONDS < now)
+	) {
+		throw new PoppyRefusal("the JWT has expired or has an invalid exp");
+	}
+	if (
+		nbf !== undefined &&
+		(typeof nbf !== "number" || nbf - SKEW_SECONDS > now)
+	) {
+		throw new PoppyRefusal("the JWT is not yet valid or has an invalid nbf");
 	}
 }
 
@@ -101,7 +118,7 @@ async function verifySignature(
 			jwt.signed,
 		);
 	}
-	throw new Error(`alg ${String(alg)} is not allowed`);
+	throw new PoppyRefusal("the signing algorithm is not allowed");
 }
 
 async function getJson(
@@ -114,7 +131,9 @@ async function getJson(
 		headers: { accept: "application/json" },
 	});
 	if (!response.ok) {
-		throw new Error(`${url} answered ${response.status}`);
+		throw new PoppyRefusal(
+			`the agent metadata or key request answered ${response.status}`,
+		);
 	}
 	return response.json();
 }
@@ -124,13 +143,30 @@ async function fetchAgentKeys(issuer: string): Promise<Jwk[]> {
 	const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
 	const metadata = await getJson(issuer, signal);
 	if (metadata.client_id !== issuer || typeof metadata.jwks_uri !== "string") {
-		throw new Error("the client metadata does not name its issuer and keys");
+		throw new PoppyRefusal(
+			"the client metadata does not name its issuer and keys",
+		);
 	}
-	const { keys } = await getJson(metadata.jwks_uri, signal);
-	if (!Array.isArray(keys)) {
-		throw new Error("the key set has no keys");
+	const jwks = new URL(metadata.jwks_uri);
+	const host = new URL(issuer).hostname;
+	if (
+		jwks.protocol !== "https:" ||
+		(jwks.hostname !== host && !jwks.hostname.endsWith(`.${host}`))
+	) {
+		throw new PoppyRefusal("the key set URL is not trusted");
 	}
-	return keys;
+	const { keys } = await getJson(jwks.href, signal);
+	const namedKeys = (Array.isArray(keys) ? keys : []).filter(
+		(key) =>
+			key !== null &&
+			typeof key === "object" &&
+			typeof key.kid === "string" &&
+			key.kid.length > 0,
+	);
+	if (namedKeys.length === 0) {
+		throw new PoppyRefusal("the key set has no named keys");
+	}
+	return namedKeys;
 }
 
 // ponytail: one cache per process. A rotated agent key fails until the entry
@@ -165,54 +201,73 @@ async function verify(token: string): Promise<PoppySession | undefined> {
 		session.header.typ !== "poppy-session+jwt" ||
 		session.header.alg !== "ES256"
 	) {
-		throw new Error("the Session JWT is not a poppy-session+jwt with ES256");
+		throw new PoppyRefusal(
+			"the Session JWT is not a poppy-session+jwt with ES256",
+		);
 	}
 	if (typeof session.header.poppy_dlg !== "string") {
-		throw new Error("there is no delegation in poppy_dlg");
+		throw new PoppyRefusal("there is no delegation in poppy_dlg");
 	}
 
 	// PAP 5.2: the agent's key signs the delegation, for at most 24 hours.
 	const delegation = decodeJwt(session.header.poppy_dlg);
+	const { alg, kid } = delegation.header;
 	const { iss, iat, exp, cnf } = delegation.payload;
 	const now = Date.now() / 1000;
 	if (delegation.header.typ !== "poppy-delegation+jwt" || iss !== issuer) {
-		throw new Error("the delegation is not a delegation from the issuer");
+		throw new PoppyRefusal(
+			"the delegation is not a delegation from the issuer",
+		);
+	}
+	if ((alg !== "ES256" && alg !== "PS384") || typeof kid !== "string" || !kid) {
+		throw new PoppyRefusal("the delegation has an invalid alg or kid");
 	}
 	if (
 		typeof iat !== "number" ||
 		typeof exp !== "number" ||
-		exp + SKEW_SECONDS < now ||
+		iat > now + SKEW_SECONDS ||
+		exp < iat ||
 		exp - iat > MAX_DELEGATION_SECONDS
 	) {
-		throw new Error("the delegation is expired or lasts more than 24 hours");
+		throw new PoppyRefusal("the delegation has an invalid lifetime");
 	}
+	checkValidity(delegation.payload, now);
+	checkValidity(session.payload, now);
 	const agentKey = (await agentKeys(issuer)).find(
-		(key) => key.kid === delegation.header.kid,
+		(key) =>
+			key.kid === kid &&
+			(key.use === undefined || key.use === "sig") &&
+			(key.alg === undefined || key.alg === alg),
 	);
-	if (
-		!agentKey ||
-		!(await verifySignature(delegation, agentKey, delegation.header.alg))
-	) {
-		throw new Error("the delegation signature does not verify");
+	if (!agentKey || !(await verifySignature(delegation, agentKey, alg))) {
+		throw new PoppyRefusal("the delegation signature does not verify");
 	}
 
 	// The delegated key in `cnf.jwk` signs the Session JWT.
 	const delegatedKey = (cnf as { jwk?: Jwk } | undefined)?.jwk;
 	if (
 		!delegatedKey ||
-		!(await verifySignature(session, delegatedKey, "ES256"))
+		typeof delegatedKey !== "object" ||
+		delegatedKey.kty !== "EC" ||
+		delegatedKey.crv !== "P-256" ||
+		typeof delegatedKey.x !== "string" ||
+		typeof delegatedKey.y !== "string" ||
+		"d" in delegatedKey
 	) {
-		throw new Error("the Session JWT signature does not verify");
+		throw new PoppyRefusal("the delegated key is not a public P-256 key");
+	}
+	if (!(await verifySignature(session, delegatedKey, "ES256"))) {
+		throw new PoppyRefusal("the Session JWT signature does not verify");
 	}
 	const { sid, iat: issuedAt } = session.payload;
 	if (
 		typeof issuedAt !== "number" ||
 		Math.abs(now - issuedAt) > IAT_WINDOW_SECONDS
 	) {
-		throw new Error("iat is outside the acceptance window");
+		throw new PoppyRefusal("iat is outside the acceptance window");
 	}
 	if (typeof sid !== "string" || !SID.test(sid)) {
-		throw new Error("sid is not 1 to 256 URL-safe characters");
+		throw new PoppyRefusal("sid is not 1 to 256 URL-safe characters");
 	}
 	return { sessionId: `poppy:${sid}`, source };
 }
@@ -228,9 +283,9 @@ export async function verifyPoppySession(
 	try {
 		return await verify(token);
 	} catch (error) {
-		console.warn(
-			`[waniwani] Poppy-Session not verified: ${error instanceof Error ? error.message : String(error)}`,
-		);
+		const reason =
+			error instanceof PoppyRefusal ? error.message : "verification failed";
+		console.warn(`[waniwani] Poppy-Session not verified: ${reason}`);
 		return undefined;
 	}
 }

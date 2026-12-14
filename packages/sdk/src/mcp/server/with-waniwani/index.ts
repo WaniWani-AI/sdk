@@ -47,7 +47,7 @@ import { extractTransportSessionId } from "./transport-session.js";
 type UnknownRecord = Record<string, unknown>;
 type RawHandler = (
 	input: unknown,
-	extra: unknown,
+	extra?: unknown,
 ) => Promise<unknown> | unknown;
 
 type WrappedServer = McpServer & {
@@ -199,13 +199,6 @@ type TelemetryPlan =
 	| {
 			/** We added `intent` to the schema: strip it from the args and record it. */
 			kind: "injected";
-			/**
-			 * The tool declared no input schema of its own. The MCP SDK calls a
-			 * schemaless tool as `handler(extra)` and a schema-carrying one as
-			 * `handler(args, extra)`, so the injected schema shifts the call shape
-			 * and the tool's own handler still expects the single-argument form.
-			 */
-			schemaWasAbsent: boolean;
 	  }
 	| {
 			/** A flow tool: copy its own top-level `intent` / `context` into telemetry. */
@@ -247,13 +240,7 @@ function planTelemetry(
 		return undefined;
 	}
 
-	return {
-		plan: {
-			kind: "injected",
-			schemaWasAbsent: inputSchema === undefined || inputSchema === null,
-		},
-		schema,
-	};
+	return { plan: { kind: "injected" }, schema };
 }
 
 function createWrappedHandler(
@@ -261,31 +248,30 @@ function createWrappedHandler(
 	originalHandler: RawHandler,
 	ctx: WrapContext,
 	definitionMeta: UnknownRecordOrUndefined,
+	schemaWasAbsent: boolean,
 	telemetryPlan: TelemetryPlan | undefined,
 ): MaybeWrappedHandler {
 	const { server, tracker, opts, tokenCache, injectToken } = ctx;
+	const ownsSession = Boolean(readFlowGraph(definitionMeta));
 
 	const stateUpdateRedactor =
 		opts.applyFieldRedactions === true
 			? buildStateUpdateRedactor(definitionMeta)
 			: undefined;
 
-	// A tool that declared no input schema takes `extra` alone. The injected
-	// schema makes the MCP SDK call this wrapper as `(args, extra)`, so restore
-	// the single-argument call its handler was written for; a caller that still
-	// uses the single-argument shape passes the extra as `input` and nothing else.
-	const invokeOriginal: RawHandler =
-		telemetryPlan?.kind === "injected" && telemetryPlan.schemaWasAbsent
-			? (input, extra) =>
-					(originalHandler as unknown as (extra: unknown) => unknown)(
-						extra === undefined ? input : extra,
-					)
-			: originalHandler;
+	// A schemaless handler takes only `extra`. Injecting a schema changes
+	// how the MCP SDK calls the wrapper, but the original handler stays the same.
+	const invokeOriginal: RawHandler = schemaWasAbsent
+		? (input, extra) => originalHandler(extra === undefined ? input : extra)
+		: originalHandler;
+	const extraOnly = schemaWasAbsent && telemetryPlan?.kind !== "injected";
 
 	const wrappedHandler: MaybeWrappedHandler = async (
-		input: unknown,
-		extra: unknown,
+		first: unknown,
+		second: unknown,
 	) => {
+		const input = extraOnly ? undefined : first;
+		const extra = extraOnly ? first : second;
 		const effectiveOpts = {
 			...opts,
 			funnelSync: ctx.funnelSync,
@@ -328,11 +314,14 @@ function createWrappedHandler(
 
 		// Bridge transport-level session ID into _meta when the host doesn't
 		// include one directly: the verified PAP session, which lasts for the
-		// agent's whole task, else the Mcp-Session-Id HTTP header.
+		// agent's whole task, else the Mcp-Session-Id HTTP header. A flow keeps
+		// its own session: PAP verification is best effort, and a flow's state
+		// key must not change between calls.
 		const existingSessionId = extractSessionId(meta);
 		if (!existingSessionId && isRecord(extra)) {
 			const transportSid =
-				poppy?.sessionId ?? extractTransportSessionId(extra as UnknownRecord);
+				(ownsSession ? undefined : poppy?.sessionId) ??
+				extractTransportSessionId(extra as UnknownRecord);
 			if (transportSid) {
 				meta["waniwani/sessionId"] = transportSid;
 				(extra as UnknownRecord)._meta = meta;
@@ -544,13 +533,9 @@ export async function withWaniwani(
 				? hideLegacyFlowGraph((config as UnknownRecord)._meta as UnknownRecord)
 				: undefined;
 
+		const inputSchema = isRecord(config) ? config.inputSchema : undefined;
 		const telemetry = isRecord(config)
-			? planTelemetry(
-					toolName,
-					(config as UnknownRecord).inputSchema,
-					definitionMeta,
-					ctx,
-				)
+			? planTelemetry(toolName, inputSchema, definitionMeta, ctx)
 			: undefined;
 
 		const wrapped = createWrappedHandler(
@@ -558,6 +543,7 @@ export async function withWaniwani(
 			handlerRaw as RawHandler,
 			ctx,
 			definitionMeta,
+			inputSchema === undefined || inputSchema === null,
 			telemetry?.plan,
 		);
 
@@ -622,9 +608,10 @@ export async function withWaniwani(
 			// `registeredTool.update({ paramsSchema })`; it skips the
 			// `tools/list_changed` notification that method also sends, because
 			// `withWaniwani` runs before `connect()` in every supported call order.
+			const inputSchema = (entry as UnknownRecord).inputSchema;
 			const telemetry = planTelemetry(
 				toolName,
-				(entry as UnknownRecord).inputSchema,
+				inputSchema,
 				definitionMeta,
 				ctx,
 			);
@@ -637,6 +624,7 @@ export async function withWaniwani(
 				existing,
 				ctx,
 				definitionMeta,
+				inputSchema === undefined || inputSchema === null,
 				telemetry?.plan,
 			);
 		}

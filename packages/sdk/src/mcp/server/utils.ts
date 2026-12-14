@@ -250,8 +250,9 @@ export function extractSourceFromHeaders(
 	if (userAgent && /chatgpt|openai/i.test(userAgent)) {
 		return "chatgpt";
 	}
-	// Muse, a PAP personal agent, sends `Muse-PersonalAgent/<version>`.
-	if (userAgent && /^muse-personalagent\//i.test(userAgent)) {
+	// Muse, a PAP personal agent, sends `Muse-PersonalAgent`, with or without
+	// a `/<version>`.
+	if (userAgent && /^muse-personalagent(\/|$)/i.test(userAgent)) {
 		return "muse";
 	}
 	return undefined;

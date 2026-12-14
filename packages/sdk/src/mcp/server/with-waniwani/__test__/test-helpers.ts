@@ -126,7 +126,9 @@ async function signJwt(
 	payload: Record<string, unknown>,
 	key: CryptoKey,
 ): Promise<string> {
-	const input = `${jwtPart({ ...header, alg: key.algorithm.name === "ECDSA" ? "ES256" : "PS384" })}.${jwtPart(payload)}`;
+	const alg =
+		header.alg ?? (key.algorithm.name === "ECDSA" ? "ES256" : "PS384");
+	const input = `${jwtPart({ ...header, alg })}.${jwtPart(payload)}`;
 	const params =
 		key.algorithm.name === "ECDSA"
 			? { name: "ECDSA", hash: "SHA-256" }
@@ -174,6 +176,8 @@ async function fakeMuse() {
 
 	return {
 		rsaKey: rsa.privateKey,
+		keys,
+		jwksUri: MUSE_JWKS_URI,
 		fetched,
 		fetch: (async (input: string | URL | Request) => {
 			const url = input instanceof Request ? input.url : String(input);
@@ -196,12 +200,17 @@ async function fakeMuse() {
 				iss?: string;
 				sid?: string;
 				iat?: number;
+				exp?: number;
+				nbf?: number;
 				signer?: CryptoKey;
 				delegation?: {
 					iss?: string;
 					iat?: number;
 					exp?: number;
+					nbf?: number;
+					alg?: string;
 					kid?: string;
+					jwk?: JsonWebKey;
 					signer?: CryptoKey;
 				};
 			} = {},
@@ -211,14 +220,17 @@ async function fakeMuse() {
 			const delegated = await newEcKey();
 			const dlg = options.delegation ?? {};
 			const delegation = await signJwt(
-				{ typ: "poppy-delegation+jwt", kid: dlg.kid ?? "ec-1" },
+				{ typ: "poppy-delegation+jwt", kid: dlg.kid ?? "ec-1", alg: dlg.alg },
 				{
 					iss: dlg.iss ?? iss,
 					iat: dlg.iat ?? now,
 					exp: dlg.exp ?? now + 3600,
+					nbf: dlg.nbf,
 					jti: crypto.randomUUID(),
 					cnf: {
-						jwk: await crypto.subtle.exportKey("jwk", delegated.publicKey),
+						jwk:
+							dlg.jwk ??
+							(await crypto.subtle.exportKey("jwk", delegated.publicKey)),
 					},
 				},
 				dlg.signer ?? ec.privateKey,
@@ -231,6 +243,8 @@ async function fakeMuse() {
 					sid: options.sid ?? "task-1",
 					sub: PAP_USER_ID,
 					iat: options.iat ?? now,
+					exp: options.exp,
+					nbf: options.nbf,
 					jti: crypto.randomUUID(),
 					htm: "POST",
 					htu: "https://mcp.company.example/mcp",
