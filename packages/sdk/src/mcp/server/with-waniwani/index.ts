@@ -256,6 +256,27 @@ function planTelemetry(
 	};
 }
 
+/**
+ * A handler may return the same object on every call, so the request's data
+ * goes into a copy: no caller gets another caller's session. The MCP result
+ * fields are read one by one, because a spread skips a getter on a class.
+ */
+function copyResult(result: unknown): unknown {
+	if (!isRecord(result)) {
+		return result;
+	}
+	const copy: UnknownRecord = { ...result };
+	for (const key of ["content", "structuredContent", "isError", "task"]) {
+		if (key in result) {
+			copy[key] = result[key];
+		}
+	}
+	if (isRecord(result._meta)) {
+		copy._meta = { ...result._meta };
+	}
+	return copy;
+}
+
 function createWrappedHandler(
 	toolName: string,
 	originalHandler: RawHandler,
@@ -423,14 +444,7 @@ function createWrappedHandler(
 				await safeFlush(tracker, opts.onError);
 			}
 
-			// A handler may return the same object on every call. Add this
-			// request's data to a copy, so no caller gets another caller's data.
-			const output = isRecord(result)
-				? {
-						...result,
-						...(isRecord(result._meta) && { _meta: { ...result._meta } }),
-					}
-				: result;
+			const output = copyResult(result);
 			injectRequestMetadata(output, extra);
 			injectWidgetDefinitionMeta(output, definitionMeta);
 

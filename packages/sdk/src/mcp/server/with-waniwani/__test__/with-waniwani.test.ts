@@ -1131,6 +1131,28 @@ describe("withWaniwani", () => {
 		});
 		expect(shared._meta).toEqual({ kept: true });
 	});
+
+	test("a result whose fields are getters keeps them", async () => {
+		const { client } = mockClient();
+		const mock = mockServer();
+		class Result {
+			get content() {
+				return [{ type: "text", text: "ok" }];
+			}
+			get isError() {
+				return true;
+			}
+		}
+		await withWaniwani(mock.server, { client, injectWidgetToken: false });
+		mock.registerTool("status", { inputSchema: {} }, async () => new Result());
+
+		const result = await mock._registeredTools.status.handler({}, {});
+
+		expect(result).toMatchObject({
+			content: [{ type: "text", text: "ok" }],
+			isError: true,
+		});
+	});
 });
 
 describe("withWaniwani and a PAP personal agent", () => {

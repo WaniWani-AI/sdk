@@ -23,7 +23,12 @@ beforeEach(() => {
 	warn = spyOn(console, "warn").mockImplementation(() => {});
 });
 
-afterEach(() => {
+afterEach(async () => {
+	// Leave the fixture keys in the shared cache: other test files verify
+	// tokens after this file and must not get a key set that a test changed.
+	clockMs += 3_601_000;
+	fetchSpy.mockImplementation(muse.fetch);
+	await verifyPoppySession(await muse.token());
 	nowSpy.mockRestore();
 	fetchSpy.mockRestore();
 	warn.mockRestore();
