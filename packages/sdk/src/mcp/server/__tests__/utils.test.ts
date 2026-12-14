@@ -106,6 +106,16 @@ describe("extractSource", () => {
 			expect(extractSource({}, { name: "Gemini" })).toBe("gemini");
 		});
 
+		it("derives muse from a Muse clientInfo.name", () => {
+			expect(extractSource({}, { name: "Muse" })).toBe("muse");
+			expect(extractSource({}, { name: " MUSE " })).toBe("muse");
+		});
+
+		it("ignores client names that only start with Muse", () => {
+			expect(extractSource({}, { name: "Museum Guide" })).toBeUndefined();
+			expect(extractSource({}, { name: "MuseScore" })).toBeUndefined();
+		});
+
 		it("returns undefined for unknown clientInfo.name", () => {
 			expect(extractSource({}, { name: "some-other-client" })).toBeUndefined();
 			expect(extractSource({}, { name: "" })).toBeUndefined();
@@ -163,6 +173,18 @@ describe("extractSourceFromHeaders", () => {
 		expect(
 			extractSourceFromHeaders({ "user-agent": "OpenAI-Python/1.2" }),
 		).toBe("chatgpt");
+	});
+
+	it("derives muse from the Muse-PersonalAgent user-agent with or without a version", () => {
+		expect(
+			extractSourceFromHeaders({ "user-agent": "Muse-PersonalAgent" }),
+		).toBe("muse");
+		expect(
+			extractSourceFromHeaders({ "user-agent": "Muse-PersonalAgent/0.3" }),
+		).toBe("muse");
+		expect(
+			extractSourceFromHeaders({ "user-agent": "Muse-PersonalAgent/1.12" }),
+		).toBe("muse");
 	});
 
 	it("returns undefined for unrecognized user agents", () => {

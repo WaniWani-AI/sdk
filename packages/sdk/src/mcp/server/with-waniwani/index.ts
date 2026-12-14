@@ -18,6 +18,7 @@ import {
 	extractSessionId,
 	extractSource,
 	extractSourceFromHeaders,
+	headerValue,
 } from "../utils.js";
 import { WidgetTokenCache } from "../widget-token.js";
 import type { FunnelSyncPayload } from "./funnel-sync.js";
@@ -40,12 +41,13 @@ import {
 	readFlowTelemetry,
 	takeIntentArgument,
 } from "./intent-capture.js";
+import { verifyPoppySession } from "./poppy-session.js";
 import { extractTransportSessionId } from "./transport-session.js";
 
 type UnknownRecord = Record<string, unknown>;
 type RawHandler = (
 	input: unknown,
-	extra: unknown,
+	extra?: unknown,
 ) => Promise<unknown> | unknown;
 
 type WrappedServer = McpServer & {
@@ -262,6 +264,7 @@ function createWrappedHandler(
 	telemetryPlan: TelemetryPlan | undefined,
 ): MaybeWrappedHandler {
 	const { server, tracker, opts, tokenCache, injectToken } = ctx;
+	const ownsSession = Boolean(readFlowGraph(definitionMeta));
 
 	const stateUpdateRedactor =
 		opts.applyFieldRedactions === true
@@ -274,16 +277,21 @@ function createWrappedHandler(
 	// uses the single-argument shape passes the extra as `input` and nothing else.
 	const invokeOriginal: RawHandler =
 		telemetryPlan?.kind === "injected" && telemetryPlan.schemaWasAbsent
-			? (input, extra) =>
-					(originalHandler as unknown as (extra: unknown) => unknown)(
-						extra === undefined ? input : extra,
-					)
+			? (input, extra) => originalHandler(extra === undefined ? input : extra)
 			: originalHandler;
 
 	const wrappedHandler: MaybeWrappedHandler = async (
-		input: unknown,
-		extra: unknown,
+		first: unknown,
+		second: unknown,
 	) => {
+		// The MCP SDK calls a tool that has no input schema as `handler(extra)`.
+		// Tool arguments are JSON, so only the request extra carries functions.
+		const extraOnly =
+			second === undefined &&
+			isRecord(first) &&
+			typeof first.sendNotification === "function";
+		const input = extraOnly ? undefined : first;
+		const extra = extraOnly ? first : second;
 		const effectiveOpts = {
 			...opts,
 			funnelSync: ctx.funnelSync,
@@ -315,11 +323,31 @@ function createWrappedHandler(
 			}
 		).server?.getClientVersion?.();
 
+		const headers = isRecord(extra)
+			? ((extra as { requestInfo?: { headers?: unknown } }).requestInfo
+					?.headers as Record<string, unknown> | undefined)
+			: undefined;
+		// A PAP personal agent signs its calls with a `Poppy-Session` header. Only
+		// a call that carries one pays for the check. A flow tool skips it: the
+		// flow keeps its own session (the check is best effort, and a flow's
+		// state key must not change between calls), and a flow call must not
+		// wait, so that flow calls change state in the order they arrive.
+		const poppyToken =
+			!ownsSession && headers && headerValue(headers, "poppy-session");
+		const poppy = poppyToken ? await verifyPoppySession(poppyToken) : undefined;
+		if (poppyToken) {
+			// The check can wait for the agent's keys. Do not run a call that the
+			// client canceled in that time: a later call may have run already.
+			(extra as { signal?: AbortSignal }).signal?.throwIfAborted();
+		}
+
 		// Bridge transport-level session ID into _meta when the host doesn't
-		// include one directly (e.g. Mcp-Session-Id HTTP header).
+		// include one directly: the verified PAP session, which lasts for the
+		// agent's whole task, else the Mcp-Session-Id HTTP header.
 		const existingSessionId = extractSessionId(meta);
 		if (!existingSessionId && isRecord(extra)) {
-			const transportSid = extractTransportSessionId(extra as UnknownRecord);
+			const transportSid =
+				poppy?.sessionId ?? extractTransportSessionId(extra as UnknownRecord);
 			if (transportSid) {
 				meta["waniwani/sessionId"] = transportSid;
 				(extra as UnknownRecord)._meta = meta;
@@ -328,13 +356,15 @@ function createWrappedHandler(
 
 		// Stamp the recognised caller source into _meta once, so flow nodes, nested
 		// tool handlers and tracking read one `waniwani/source`. Hosts like Claude
-		// carry none in _meta; clientInfo (MCP initialize) and the request headers
-		// are the signals. Only tracking falls back to an unrecognised client name.
+		// carry none in _meta; the verified PAP agent, the request headers and
+		// clientInfo (MCP initialize) are the signals, in that order: clientInfo is
+		// the last client that initialized this process, not always this caller.
+		// Only tracking falls back to an unrecognised client name.
 		if (!extractSource(meta) && isRecord(extra)) {
-			const headers = (extra as { requestInfo?: { headers?: unknown } })
-				.requestInfo?.headers as Record<string, unknown> | undefined;
 			const resolvedSource =
-				extractSource(meta, clientInfo) ?? extractSourceFromHeaders(headers);
+				poppy?.source ??
+				extractSourceFromHeaders(headers) ??
+				extractSource(meta, clientInfo);
 			if (resolvedSource) {
 				meta["waniwani/source"] = resolvedSource;
 				(extra as UnknownRecord)._meta = meta;
@@ -352,8 +382,10 @@ function createWrappedHandler(
 		const retrievalCollector: RetrievalCollector = { searches: [] };
 		const startTime = performance.now();
 		try {
-			const result = await retrievalCollectorStore.run(retrievalCollector, () =>
-				invokeOriginal(toolInput, extra),
+			const result = await retrievalCollectorStore.run(
+				retrievalCollector,
+				() =>
+					extraOnly ? originalHandler(extra) : invokeOriginal(toolInput, extra),
 			);
 			const durationMs = Math.round(performance.now() - startTime);
 

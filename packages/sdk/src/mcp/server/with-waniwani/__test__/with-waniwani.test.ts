@@ -1,7 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { TrackInput } from "@waniwani/core/tracking/@types";
 import { z } from "zod";
 import { withWaniwani } from "../index.js";
+import { resetKeyCache } from "../poppy-session.js";
+import { muse, PAP_USER_ID } from "./test-helpers.js";
 
 function mockClient() {
 	const tracked: TrackInput[] = [];
@@ -68,7 +70,7 @@ function mockClientWithApiKey() {
 	};
 }
 
-type Handler = (input: unknown, extra: unknown) => Promise<unknown>;
+type Handler = (input: unknown, extra?: unknown) => Promise<unknown>;
 type RegisterToolArgs = [string, Record<string, unknown>, Handler];
 type RegisteredToolEntry = {
 	handler: Handler;
@@ -1100,5 +1102,262 @@ describe("withWaniwani", () => {
 		expect(result._meta?.["waniwani/suggestions"]).toEqual({
 			suggestions: ["Bronze", "Gold"],
 		});
+	});
+});
+
+describe("withWaniwani and a PAP personal agent", () => {
+	let fetchSpy: ReturnType<typeof spyOn>;
+	let warn: ReturnType<typeof spyOn>;
+
+	beforeEach(() => {
+		fetchSpy = spyOn(globalThis, "fetch").mockImplementation(muse.fetch);
+		warn = spyOn(console, "warn").mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		fetchSpy.mockRestore();
+		warn.mockRestore();
+	});
+
+	/** One `search` call with these request headers; returns the tracked event and the live extra. */
+	async function call(
+		headers: Record<string, string>,
+		clientName?: string,
+	): Promise<{
+		event: TrackInput | undefined;
+		extra: Record<string, unknown>;
+	}> {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		if (clientName) {
+			withClientInfo(mock, { name: clientName, version: "1.0.0" });
+		}
+		withWaniwani(mock.server, { client });
+		mock.registerTool("search", { description: "Search" }, async () => ({
+			text: "ok",
+		}));
+		const extra: Record<string, unknown> = {
+			_meta: {},
+			requestInfo: { headers },
+		};
+		const result = await mock.registered[0]?.[2]({}, extra);
+		expect(result).toMatchObject({ text: "ok" });
+		return { event: tracked[0], extra };
+	}
+
+	test("a verified Poppy-Session gives the session poppy:<sid> and the source muse", async () => {
+		const token = await muse.token({ sid: "task-7" });
+
+		const { event, extra } = await call(
+			{ "Poppy-Session": token, "user-agent": "Claude-User" },
+			"ChatGPT",
+		);
+
+		expect(event?.meta).toMatchObject({
+			"waniwani/sessionId": "poppy:task-7",
+			"waniwani/source": "muse",
+		});
+		expect(event?.source).toBe("muse");
+		// Nested handlers read the same session.
+		expect((extra._meta as Record<string, unknown>)["waniwani/sessionId"]).toBe(
+			"poppy:task-7",
+		);
+		// The PAP User ID never reaches the event, raw or as part of the token.
+		const sent = JSON.stringify(event);
+		expect(sent).not.toContain(PAP_USER_ID);
+		expect(sent).not.toContain(token.split(".")[1]);
+	});
+
+	/** A request extra as the MCP SDK builds it: it carries functions, tool arguments never do. */
+	async function requestExtra() {
+		const headers = {
+			authorization: "Bearer test-secret",
+			"poppy-session": await muse.token(),
+		};
+		return {
+			headers,
+			extra: {
+				requestInfo: { headers },
+				sendNotification: async () => {},
+				sendRequest: async () => ({}),
+			},
+		};
+	}
+
+	for (const [order, captureIntent] of [
+		["before", false],
+		["after", { tools: ["other"] }],
+	] as const) {
+		test(`a schemaless tool registered ${order} wrapping keeps request headers out of tracking`, async () => {
+			const { client, tracked } = mockClient();
+			const mock = mockServer();
+			let seen: unknown[] = [];
+			const register = () =>
+				mock.registerTool("status", {}, async (...args: unknown[]) => {
+					seen = args;
+					return { content: [] };
+				});
+			if (order === "before") {
+				register();
+			}
+			await withWaniwani(mock.server, { client, captureIntent });
+			if (order === "after") {
+				register();
+			}
+
+			const { headers, extra } = await requestExtra();
+			await mock._registeredTools.status.handler(extra);
+
+			expect(seen).toEqual([extra]);
+			expect(extra).toHaveProperty("waniwani/client");
+			expect(tracked[0].meta).toMatchObject({
+				"waniwani/sessionId": "poppy:task-1",
+			});
+			expect(tracked[0].properties).not.toHaveProperty("input");
+			const sent = JSON.stringify(tracked[0]);
+			expect(sent).not.toContain(headers.authorization);
+			expect(sent).not.toContain(headers["poppy-session"]);
+		});
+	}
+
+	test("a direct call with the request extra alone keeps it out of tracking", async () => {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		let seen: unknown[] = [];
+		await withWaniwani(mock.server, { client });
+		mock.registerTool("health", {}, async (...args: unknown[]) => {
+			seen = args;
+			return { content: [] };
+		});
+
+		// Another tool's handler calls this one as the SDK would: `handler(extra)`.
+		const { headers, extra } = await requestExtra();
+		await mock._registeredTools.health.handler(extra);
+
+		expect(seen).toEqual([extra]);
+		expect(tracked[0].properties).not.toHaveProperty("input");
+		expect(JSON.stringify(tracked[0])).not.toContain(headers.authorization);
+	});
+
+	test("a schemaless tool called with arguments passes both through, as before", async () => {
+		const { client } = mockClient();
+		const mock = mockServer();
+		let seen: unknown[] = [];
+		await withWaniwani(mock.server, { client, captureIntent: false });
+		mock.registerTool("health", {}, async (...args: unknown[]) => {
+			seen = args;
+			return { content: [] };
+		});
+
+		// A later `update({ paramsSchema })` makes the SDK send `(args, extra)`.
+		const { extra } = await requestExtra();
+		await mock._registeredTools.health.handler({ mode: "live" }, extra);
+
+		expect(seen).toEqual([{ mode: "live" }, extra]);
+	});
+
+	test("a flow tool keeps its own session and does not wait for the check", async () => {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		await withWaniwani(mock.server, { client, captureIntent: false });
+		mock.registerTool(
+			"quote",
+			{
+				inputSchema: { action: z.string(), sessionId: z.string() },
+				_meta: { "waniwani/flowGraph": { nodes: [{ id: "ask" }] } },
+			},
+			async () => ({ content: [] }),
+		);
+		const token = await muse.token();
+		resetKeyCache();
+		const extra = {
+			_meta: {},
+			requestInfo: {
+				headers: {
+					"poppy-session": token,
+					"user-agent": "Muse-PersonalAgent/0.3",
+				},
+			},
+		};
+		await mock._registeredTools.quote.handler(
+			{ action: "continue", sessionId: "flow-1" },
+			extra,
+		);
+
+		const museFetches = fetchSpy.mock.calls.filter(([url]: unknown[]) =>
+			String(url).startsWith("https://muse.ai/"),
+		);
+		expect(museFetches).toHaveLength(0);
+		expect(extra._meta).not.toHaveProperty("waniwani/sessionId");
+		expect(extra._meta).toMatchObject({ "waniwani/source": "muse" });
+		expect(tracked[0].meta).toMatchObject({ "waniwani/sessionId": "flow-1" });
+		expect(tracked[0].source).toBe("muse");
+	});
+
+	test("a call canceled during the check does not run, and a call without the header runs as before", async () => {
+		const { client } = mockClient();
+		const mock = mockServer();
+		let runs = 0;
+		await withWaniwani(mock.server, { client });
+		mock.registerTool("status", { inputSchema: {} }, async () => {
+			runs++;
+			return { content: [] };
+		});
+		const handler = mock._registeredTools.status.handler;
+		const controller = new AbortController();
+		const signal = controller.signal;
+		const headers = { "poppy-session": await muse.token() };
+
+		const pending = handler({}, { signal, requestInfo: { headers } });
+		controller.abort();
+
+		await expect(pending).rejects.toThrow();
+		expect(runs).toBe(0);
+		await handler({}, { signal, requestInfo: { headers: {} } });
+		expect(runs).toBe(1);
+	});
+
+	test("a source alone adds no _meta to the result", async () => {
+		const { client } = mockClient();
+		const mock = mockServer();
+		await withWaniwani(mock.server, { client, injectWidgetToken: false });
+		const frozen = Object.freeze({ content: [] });
+		mock.registerTool("status", { inputSchema: {} }, async () => frozen);
+
+		const result = await mock._registeredTools.status.handler(
+			{},
+			{ requestInfo: { headers: { "user-agent": "Muse-PersonalAgent/0.3" } } },
+		);
+
+		expect(result).toBe(frozen);
+	});
+
+	test("the verified sid wins over a transport session id", async () => {
+		const { event } = await call({
+			"poppy-session": await muse.token({ sid: "task-8" }),
+			"mcp-session-id": "connection-1",
+		});
+
+		expect(event?.meta).toMatchObject({ "waniwani/sessionId": "poppy:task-8" });
+	});
+
+	test("the Muse user agent alone gives the source muse, over a shared client name", async () => {
+		const { event } = await call(
+			{ "user-agent": "Muse-PersonalAgent/0.3" },
+			"Claude",
+		);
+
+		expect(event?.source).toBe("muse");
+		expect(event?.meta).not.toHaveProperty(["waniwani/sessionId"]);
+	});
+
+	test("a Poppy-Session that fails verification leaves the call as it is today", async () => {
+		const { event } = await call({
+			"poppy-session": "not-a-jwt",
+			"user-agent": "Mozilla/5.0",
+		});
+
+		expect(event?.meta).not.toHaveProperty(["waniwani/sessionId"]);
+		expect(event?.source).toBeUndefined();
 	});
 });

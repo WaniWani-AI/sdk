@@ -363,11 +363,15 @@ export function injectWidgetDefinitionMeta(
 
 export function injectRequestMetadata(result: unknown, extra: unknown): void {
 	const requestMeta = extractMeta(extra);
-	if (!requestMeta) {
+	if (!requestMeta || !isRecord(result)) {
 		return;
 	}
 
-	if (!isRecord(result)) {
+	const sessionId = extractSessionId(requestMeta);
+	const geoLocation = extractGeoLocation(requestMeta);
+	// Nothing to add (for example, a request with only a source): leave the
+	// result as the handler returned it.
+	if (!sessionId && !geoLocation) {
 		return;
 	}
 
@@ -376,12 +380,10 @@ export function injectRequestMetadata(result: unknown, extra: unknown): void {
 	}
 
 	const resultMeta = (result as UnknownRecord)._meta as UnknownRecord;
-	const sessionId = extractSessionId(requestMeta);
 	if (sessionId && !resultMeta[SESSION_ID_KEY]) {
 		resultMeta[SESSION_ID_KEY] = sessionId;
 	}
 
-	const geoLocation = extractGeoLocation(requestMeta);
 	if (!geoLocation) {
 		return;
 	}
