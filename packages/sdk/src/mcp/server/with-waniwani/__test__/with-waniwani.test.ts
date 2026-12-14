@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { TrackInput } from "@waniwani/core/tracking/@types";
 import { z } from "zod";
 import { withWaniwani } from "../index.js";
+import { resetKeyCache } from "../poppy-session.js";
 import { muse, PAP_USER_ID } from "./test-helpers.js";
 
 function mockClient() {
@@ -1255,7 +1256,7 @@ describe("withWaniwani and a PAP personal agent", () => {
 		expect(seen).toEqual([{ mode: "live" }, extra]);
 	});
 
-	test("a flow keeps its own session and uses the verified Muse source", async () => {
+	test("a flow tool keeps its own session and does not wait for the check", async () => {
 		const { client, tracked } = mockClient();
 		const mock = mockServer();
 		await withWaniwani(mock.server, { client, captureIntent: false });
@@ -1267,15 +1268,26 @@ describe("withWaniwani and a PAP personal agent", () => {
 			},
 			async () => ({ content: [] }),
 		);
+		const token = await muse.token();
+		resetKeyCache();
 		const extra = {
 			_meta: {},
-			requestInfo: { headers: { "poppy-session": await muse.token() } },
+			requestInfo: {
+				headers: {
+					"poppy-session": token,
+					"user-agent": "Muse-PersonalAgent/0.3",
+				},
+			},
 		};
 		await mock._registeredTools.quote.handler(
 			{ action: "continue", sessionId: "flow-1" },
 			extra,
 		);
 
+		const museFetches = fetchSpy.mock.calls.filter(([url]: unknown[]) =>
+			String(url).startsWith("https://muse.ai/"),
+		);
+		expect(museFetches).toHaveLength(0);
 		expect(extra._meta).not.toHaveProperty("waniwani/sessionId");
 		expect(extra._meta).toMatchObject({ "waniwani/source": "muse" });
 		expect(tracked[0].meta).toMatchObject({ "waniwani/sessionId": "flow-1" });

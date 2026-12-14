@@ -328,8 +328,12 @@ function createWrappedHandler(
 					?.headers as Record<string, unknown> | undefined)
 			: undefined;
 		// A PAP personal agent signs its calls with a `Poppy-Session` header. Only
-		// a call that carries one pays for the check.
-		const poppyToken = headers && headerValue(headers, "poppy-session");
+		// a call that carries one pays for the check. A flow tool skips it: the
+		// flow keeps its own session (the check is best effort, and a flow's
+		// state key must not change between calls), and a flow call must not
+		// wait, so that flow calls change state in the order they arrive.
+		const poppyToken =
+			!ownsSession && headers && headerValue(headers, "poppy-session");
 		const poppy = poppyToken ? await verifyPoppySession(poppyToken) : undefined;
 		if (poppyToken) {
 			// The check can wait for the agent's keys. Do not run a call that the
@@ -339,14 +343,11 @@ function createWrappedHandler(
 
 		// Bridge transport-level session ID into _meta when the host doesn't
 		// include one directly: the verified PAP session, which lasts for the
-		// agent's whole task, else the Mcp-Session-Id HTTP header. A flow keeps
-		// its own session: PAP verification is best effort, and a flow's state
-		// key must not change between calls.
+		// agent's whole task, else the Mcp-Session-Id HTTP header.
 		const existingSessionId = extractSessionId(meta);
 		if (!existingSessionId && isRecord(extra)) {
 			const transportSid =
-				(ownsSession ? undefined : poppy?.sessionId) ??
-				extractTransportSessionId(extra as UnknownRecord);
+				poppy?.sessionId ?? extractTransportSessionId(extra as UnknownRecord);
 			if (transportSid) {
 				meta["waniwani/sessionId"] = transportSid;
 				(extra as UnknownRecord)._meta = meta;
