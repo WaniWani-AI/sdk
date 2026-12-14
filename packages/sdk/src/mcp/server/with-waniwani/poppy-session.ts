@@ -444,6 +444,39 @@ async function listedAgent(
 	return list.agents?.get(issuer);
 }
 
+/**
+ * Load the list in the background when no copy has loaded or the copy is
+ * older than an hour. Never waits. For a call that skips the check.
+ */
+export function refreshAgentList(apiUrl: string): void {
+	const list = agentList(apiUrl);
+	if (Date.now() >= list.expires) {
+		void loadAgentList(list);
+	}
+}
+
+/**
+ * The source of the first list agent with a user agent token that the
+ * lowercase `userAgent` contains. It reads the copy in memory only, and
+ * never loads the list.
+ */
+export function sourceFromAgentList(
+	apiUrl: string,
+	userAgent: string | undefined,
+): string | undefined {
+	if (!userAgent) {
+		return undefined;
+	}
+	const lower = userAgent.toLowerCase();
+	const agents = agentLists.get(agentListUrl(apiUrl))?.agents?.values() ?? [];
+	for (const agent of agents) {
+		if (agent.userAgentTokens.some((token) => lower.includes(token))) {
+			return agent.source;
+		}
+	}
+	return undefined;
+}
+
 async function verify(
 	token: string,
 	apiUrl: string,

@@ -41,7 +41,12 @@ import {
 	readFlowTelemetry,
 	takeIntentArgument,
 } from "./intent-capture.js";
-import { verifyPoppySession } from "./poppy-session.js";
+import {
+	type PoppySession,
+	refreshAgentList,
+	sourceFromAgentList,
+	verifyPoppySession,
+} from "./poppy-session.js";
 import { extractTransportSessionId } from "./transport-session.js";
 
 type UnknownRecord = Record<string, unknown>;
@@ -328,21 +333,22 @@ function createWrappedHandler(
 					?.headers as Record<string, unknown> | undefined)
 			: undefined;
 		// A PAP personal agent signs its calls with a `Poppy-Session` header. Only
-		// a call that carries one pays for the check. A flow tool skips it: the
-		// flow keeps its own session (the check is best effort, and a flow's
-		// state key must not change between calls), and a flow call must not
-		// wait, so that flow calls change state in the order they arrive.
-		const poppyToken =
-			!ownsSession && headers && headerValue(headers, "poppy-session");
-		const poppy = poppyToken
-			? await verifyPoppySession(
-					poppyToken,
-					tracker._config.apiUrl ?? DEFAULT_BASE_URL,
-				)
-			: undefined;
-		if (poppyToken) {
-			// The check can wait for the agent's keys. Do not run a call that the
-			// client canceled in that time: a later call may have run already.
+		// a call that carries one pays for the check, or loads the agent list. A
+		// flow tool skips the check: the flow keeps its own session (the check is
+		// best effort, and a flow's state key must not change between calls), and
+		// a flow call must not wait, so that flow calls change state in the order
+		// they arrive. It only loads the list in the background, so that the list
+		// can name its later calls.
+		const apiUrl = tracker._config.apiUrl ?? DEFAULT_BASE_URL;
+		const poppyToken = headers && headerValue(headers, "poppy-session");
+		let poppy: PoppySession | undefined;
+		if (poppyToken && ownsSession) {
+			refreshAgentList(apiUrl);
+		} else if (poppyToken) {
+			poppy = await verifyPoppySession(poppyToken, apiUrl);
+			// The check can wait for the agent list and keys. Do not run a call
+			// that the client canceled in that time: a later call may have run
+			// already.
 			(extra as { signal?: AbortSignal }).signal?.throwIfAborted();
 		}
 
@@ -361,14 +367,19 @@ function createWrappedHandler(
 
 		// Stamp the recognised caller source into _meta once, so flow nodes, nested
 		// tool handlers and tracking read one `waniwani/source`. Hosts like Claude
-		// carry none in _meta; the verified PAP agent, the request headers and
-		// clientInfo (MCP initialize) are the signals, in that order: clientInfo is
-		// the last client that initialized this process, not always this caller.
-		// Only tracking falls back to an unrecognised client name.
+		// carry none in _meta; the verified PAP agent, the built-in header rules,
+		// the user agent tokens of the agent list (in memory, never loaded here)
+		// and clientInfo (MCP initialize) are the signals, in that order:
+		// clientInfo is the last client that initialized this process, not always
+		// this caller. Only tracking falls back to an unrecognised client name.
 		if (!extractSource(meta) && isRecord(extra)) {
 			const resolvedSource =
 				poppy?.source ??
 				extractSourceFromHeaders(headers) ??
+				sourceFromAgentList(
+					apiUrl,
+					headers && headerValue(headers, "user-agent"),
+				) ??
 				extractSource(meta, clientInfo);
 			if (resolvedSource) {
 				meta["waniwani/source"] = resolvedSource;

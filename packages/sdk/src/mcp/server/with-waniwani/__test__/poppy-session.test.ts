@@ -7,7 +7,12 @@ import {
 	spyOn,
 	test,
 } from "bun:test";
-import { resetPoppyCaches, verifyPoppySession } from "../poppy-session.js";
+import {
+	refreshAgentList,
+	resetPoppyCaches,
+	sourceFromAgentList,
+	verifyPoppySession,
+} from "../poppy-session.js";
 import {
 	AGENT_LIST_URL,
 	agentListResponse,
@@ -450,6 +455,9 @@ describe("the agent list from the Waniwani API", () => {
 		serveList(() => agentListResponse([museListEntry({ keys }), testEntry()]));
 		expect(await verify(await muse.token())).toEqual(museSession);
 		expect(fetched()).toEqual([]);
+		expect(sourceFromAgentList(TEST_API_URL, "muse-personalagent")).toBe(
+			"muse",
+		);
 		expect(await verify(await testToken())).toEqual(testSession);
 		// The kid lookup reads the usable keys only, so the left-out kid loads the list again.
 		clockMs += 61_000;
@@ -842,6 +850,9 @@ describe("the agent list from the Waniwani API", () => {
 			expect(await verify(await testToken(iss))).toBeUndefined();
 			// A dropped entry leaves an unknown issuer, which is ignored with no log.
 			expect(warn).not.toHaveBeenCalled();
+			expect(
+				sourceFromAgentList(TEST_API_URL, "testagent-bot"),
+			).toBeUndefined();
 			expect(await verify(await muse.token())).toEqual(museSession);
 			expect(fetched()).toEqual([]);
 		});
@@ -880,6 +891,9 @@ describe("the agent list from the Waniwani API", () => {
 			);
 			expect(await verify(await testToken())).toEqual(testSession);
 			expect(warn).not.toHaveBeenCalled();
+			expect(sourceFromAgentList(TEST_API_URL, "testagent-bot")).toBe(
+				"test-agent",
+			);
 			expect(await verify(await muse.token())).toEqual(museSession);
 			expect(fetched()).toEqual([]);
 			if (key.kid === "bad-1") {
@@ -905,5 +919,55 @@ describe("the agent list from the Waniwani API", () => {
 		expect(warn).toHaveBeenCalledWith(
 			"[waniwani] Poppy-Session not verified: the agent list has no keys for the issuer",
 		);
+		expect(sourceFromAgentList(TEST_API_URL, "testagent-bot")).toBe(
+			"test-agent",
+		);
+	});
+});
+
+describe("sourceFromAgentList", () => {
+	test("reads only the copy in memory, and never loads the list", () => {
+		expect(
+			sourceFromAgentList(TEST_API_URL, "TestAgent-Bot/1.0"),
+		).toBeUndefined();
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	test("a user agent that contains a token of a list agent gives its source, in any case", async () => {
+		serveList(() => agentListResponse([museListEntry(), testEntry()]));
+		await verify(await testToken());
+		for (const userAgent of [
+			"TestAgent-Bot/1.0",
+			"Mozilla/5.0 (compatible; testagent-bot)",
+		]) {
+			expect(sourceFromAgentList(TEST_API_URL, userAgent)).toBe("test-agent");
+		}
+		expect(sourceFromAgentList(TEST_API_URL, "TestAgent/1.0")).toBeUndefined();
+		expect(sourceFromAgentList(TEST_API_URL, undefined)).toBeUndefined();
+		expect(sourceFromAgentList(TEST_API_URL, "")).toBeUndefined();
+		expect(
+			sourceFromAgentList("https://eu.test.waniwani.ai", "TestAgent-Bot/1.0"),
+		).toBeUndefined();
+	});
+});
+
+describe("refreshAgentList", () => {
+	test("loads in the background only when no copy has loaded or the copy is older than an hour", async () => {
+		fetchSpy.mockImplementation(
+			routeFetch({ [AGENT_LIST_URL]: () => agentListResponse([testEntry()]) }),
+		);
+		refreshAgentList(TEST_API_URL);
+		refreshAgentList(TEST_API_URL);
+		await Bun.sleep(0);
+		expect(listLoads()).toBe(1);
+		expect(sourceFromAgentList(TEST_API_URL, "testagent-bot")).toBe(
+			"test-agent",
+		);
+		clockMs += 59 * 60_000;
+		refreshAgentList(TEST_API_URL);
+		expect(listLoads()).toBe(1);
+		clockMs += 2 * 60_000;
+		refreshAgentList(TEST_API_URL);
+		expect(listLoads()).toBe(2);
 	});
 });
