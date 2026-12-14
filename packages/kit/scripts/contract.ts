@@ -12,7 +12,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,6 +114,38 @@ function run(
 		fail(reason ?? `${command} ${args[0]} exited ${result.status}`);
 	}
 	return result.status ?? 1;
+}
+
+/**
+ * Point the ejected tree at the workspace SDK when npm does not have its version.
+ *
+ * The Version Packages pull request raises the example's SDK range to the
+ * version it is about to publish, and so does `main` between that merge and the
+ * publish. In that window the range names a version npm does not have, and the
+ * install below fails on something no customer can hit. A tarball of the
+ * workspace SDK, built in step one, is the version the range asks for, so the
+ * tree installs what is about to ship. Any other time npm has the version and
+ * the manifest stays as eject wrote it.
+ */
+function installWorkspaceSdkIfUnpublished(ejected: string): void {
+	const manifestPath = join(ejected, "package.json");
+	const manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+	if (!manifest.dependencies?.["@waniwani/sdk"]) return;
+
+	const { name, version } = JSON.parse(readFileSync(join(SDK_DIR, "package.json"), "utf-8"));
+	const lookup = spawnSync("npm", ["view", `${name}@${version}`, "version"], { encoding: "utf-8" });
+	if (lookup.status === 0 && lookup.stdout.trim() === version) return;
+
+	console.log(dim(`\n${name}@${version} is not on npm; installing the workspace SDK instead`));
+	const packDir = mkdtempSync(join(tmpdir(), "waniwani-sdk-pack-"));
+	run("npm", ["pack", "--pack-destination", packDir], {
+		cwd: SDK_DIR,
+		reason: "the workspace SDK does not pack",
+	});
+	const tarball = readdirSync(packDir).find((file) => file.endsWith(".tgz"));
+	if (!tarball) fail(`npm pack wrote no tarball to ${packDir}`);
+	manifest.dependencies["@waniwani/sdk"] = `file:${join(packDir, tarball)}`;
+	writeFileSync(manifestPath, `${JSON.stringify(manifest, null, "\t")}\n`);
 }
 
 /**
@@ -583,6 +615,7 @@ if (flags["skip-eject"]) {
 		run("node", [CLI, "eject", app, "--out", ejected], {
 			reason: "eject does not produce a tree",
 		});
+		installWorkspaceSdkIfUnpublished(ejected);
 		installEjected(ejected);
 		run("npm", ["run", "build"], {
 			cwd: ejected,
