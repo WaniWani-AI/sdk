@@ -7,7 +7,7 @@ import {
 	spyOn,
 	test,
 } from "bun:test";
-import { verifyPoppySession } from "../poppy-session.js";
+import { resetKeyCache, verifyPoppySession } from "../poppy-session.js";
 import { MUSE_ISSUER, muse, newEcKey, PAP_USER_ID } from "./test-helpers.js";
 
 let clockMs = Date.now();
@@ -16,22 +16,17 @@ let fetchSpy: Mock<typeof fetch>;
 let warn: ReturnType<typeof spyOn>;
 
 beforeEach(() => {
-	// Start past any key cache entry left by an earlier test.
-	clockMs += 3_601_000;
+	resetKeyCache();
 	nowSpy = spyOn(Date, "now").mockImplementation(() => clockMs);
 	fetchSpy = spyOn(globalThis, "fetch").mockImplementation(muse.fetch);
 	warn = spyOn(console, "warn").mockImplementation(() => {});
 });
 
-afterEach(async () => {
-	// Leave the fixture keys in the shared cache: other test files verify
-	// tokens after this file and must not get a key set that a test changed.
-	clockMs += 3_601_000;
-	fetchSpy.mockImplementation(muse.fetch);
-	await verifyPoppySession(await muse.token());
+afterEach(() => {
 	nowSpy.mockRestore();
 	fetchSpy.mockRestore();
 	warn.mockRestore();
+	resetKeyCache();
 });
 
 const now = () => Math.floor(Date.now() / 1000);

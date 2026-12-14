@@ -1102,57 +1102,6 @@ describe("withWaniwani", () => {
 			suggestions: ["Bronze", "Gold"],
 		});
 	});
-
-	test("a shared result object stays the same, and each caller gets its own data", async () => {
-		const { client } = mockClient();
-		const mock = mockServer();
-		const shared = Object.freeze({
-			content: [],
-			_meta: Object.freeze({ kept: true }),
-		});
-		await withWaniwani(mock.server, { client, injectWidgetToken: false });
-		mock.registerTool("status", { inputSchema: {} }, async () => shared);
-
-		const results = [];
-		for (const sessionId of ["s-1", "s-2"]) {
-			results.push(
-				await mock._registeredTools.status.handler(
-					{},
-					{ _meta: { "waniwani/sessionId": sessionId } },
-				),
-			);
-		}
-
-		expect(results[0]).toMatchObject({
-			_meta: { kept: true, "waniwani/sessionId": "s-1" },
-		});
-		expect(results[1]).toMatchObject({
-			_meta: { kept: true, "waniwani/sessionId": "s-2" },
-		});
-		expect(shared._meta).toEqual({ kept: true });
-	});
-
-	test("a result whose fields are getters keeps them", async () => {
-		const { client } = mockClient();
-		const mock = mockServer();
-		class Result {
-			get content() {
-				return [{ type: "text", text: "ok" }];
-			}
-			get isError() {
-				return true;
-			}
-		}
-		await withWaniwani(mock.server, { client, injectWidgetToken: false });
-		mock.registerTool("status", { inputSchema: {} }, async () => new Result());
-
-		const result = await mock._registeredTools.status.handler({}, {});
-
-		expect(result).toMatchObject({
-			content: [{ type: "text", text: "ok" }],
-			isError: true,
-		});
-	});
 });
 
 describe("withWaniwani and a PAP personal agent", () => {

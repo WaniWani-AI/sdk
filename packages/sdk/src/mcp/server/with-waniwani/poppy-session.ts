@@ -196,6 +196,15 @@ async function fetchAgentKeys(issuer: string): Promise<Jwk[]> {
 // expires (1 hour); refetch on an unknown `kid` if agents rotate often.
 const keyCache = new Map<string, { expires: number; keys: Promise<Jwk[]> }>();
 
+/**
+ * Empty the key cache. Test-only.
+ *
+ * @internal
+ */
+export function resetKeyCache(): void {
+	keyCache.clear();
+}
+
 function agentKeys(issuer: string): Promise<Jwk[]> {
 	const cached = keyCache.get(issuer);
 	if (cached && cached.expires > Date.now()) {
