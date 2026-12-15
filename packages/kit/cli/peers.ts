@@ -245,3 +245,58 @@ export function preferred(name: string, latest: string | null): string {
 	const candidate = `^${latest}`;
 	return compare(candidate, name) === "ok" ? candidate : base;
 }
+
+/**
+ * The range a new app starts on for a peer, before the registry is asked.
+ *
+ * Usually the floor, capped (see `installable`). The SDK is the exception: the
+ * floor is what this kit still runs on, and it stays low so an app on an older
+ * SDK can take a kit release without a migration. A new app has no such app to
+ * protect, and starting it on the floor's major would hand it an SDK one major
+ * behind the one the starter template is built and tested against. The
+ * manifest's `scaffoldDependencies` names that range, and raising it is how a
+ * new SDK major reaches `waniwani init`, deliberately.
+ *
+ * A declared range the floor would not accept is a mistake in this package, so
+ * it throws rather than writing an app that fails its first `waniwani check`.
+ */
+export function scaffoldRange(name: string): string {
+	const declared = MANIFEST.scaffoldDependencies;
+	const range =
+		declared !== null && typeof declared === "object" && name in declared
+			? (declared as Record<string, unknown>)[name]
+			: undefined;
+	if (range === undefined) return installable(name);
+	if (typeof range !== "string" || compare(range, name) !== "ok") {
+		throw new Error(
+			`@waniwani/kit declares scaffoldDependencies.${name} as ${String(range)}, which its own floor ${peerRange(name)} does not accept — ` +
+				"fix it in packages/kit/package.json",
+		);
+	}
+	return range;
+}
+
+/**
+ * The range `waniwani init` writes for a peer, given what the registry says
+ * `latest` is.
+ *
+ * `preferred` follows `latest` inside the floor's major, which for the SDK is
+ * 0.x while npm serves 1.x, so every new app started one major behind. This
+ * follows `latest` inside the major of `scaffoldRange` instead, so a new app
+ * gets the newest SDK of the major the template is tested against. It refuses
+ * the same things `preferred` does: a different major, a prerelease, and
+ * anything below the starting range or the floor. Each of those falls back to
+ * `scaffoldRange`, which is also the answer when the registry gave none.
+ */
+export function scaffolded(name: string, latest: string | null): string {
+	const base = scaffoldRange(name);
+	if (!latest) return base;
+
+	const start = window(base)?.low;
+	const published = parseVersion(latest);
+	if (!start || !published || start.parts[0] !== published.parts[0]) return base;
+	if (order(published, start) < 0) return base;
+
+	const candidate = `^${latest}`;
+	return compare(candidate, name) === "ok" ? candidate : base;
+}

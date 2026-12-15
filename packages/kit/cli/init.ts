@@ -42,7 +42,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { bold, dim, green, yellow } from "./log.js";
 import { PACKAGE_ROOT, PACKAGE_VERSION } from "./manifest.js";
-import { installable, preferred } from "./peers.js";
+import { installable, scaffolded } from "./peers.js";
 import { askOne, askText, type Choice, canAsk, close, fail, open } from "./prompt.js";
 import { latestVersion } from "./registry.js";
 import type { Flags, PackageManifest } from "./types.js";
@@ -141,8 +141,9 @@ function cleanTitle(input: string): string {
  * `@waniwani/sdk` is the exception, and `sdk` is where it comes from. The floor
  * this package declares is frozen at release, so reading the SDK version off it
  * scaffolds whatever was current when the kit shipped rather than what npm
- * serves — see `preferred` in `./peers.ts`, which is what the caller resolves
- * this through.
+ * serves — see `scaffolded` in `./peers.ts`, which is what the caller resolves
+ * this through. It follows npm inside the major the template is tested against,
+ * which the manifest's `scaffoldDependencies` names, and not the floor's.
  *
  * It is written out at all, rather than left to arrive as a required peer,
  * because the app imports it directly — `flows/*.ts` calls `createFlow` — and a
@@ -526,8 +527,8 @@ export async function init(
 
 	// Started here and awaited below, so the registry round trip happens behind
 	// the questions rather than in front of the first file write. It resolves to
-	// null on a slow or absent network and `preferred` falls back to the declared
-	// floor, so nothing about this scaffold depends on npm being reachable.
+	// null on a slow or absent network and `scaffolded` falls back to the declared
+	// starting range, so nothing about this scaffold depends on npm being reachable.
 	const publishedSdk = latestVersion(SDK);
 	if (asking) {
 		open(bold("A new MCP app"));
@@ -589,7 +590,7 @@ export async function init(
 					)
 				: hostById(undefined).id;
 
-	const files = scaffold(app, { minimal, host, sdk: preferred(SDK, await publishedSdk) });
+	const files = scaffold(app, { minimal, host, sdk: scaffolded(SDK, await publishedSdk) });
 
 	// Nothing is written until every collision is known, so a refusal leaves the
 	// directory exactly as it was.

@@ -367,14 +367,18 @@ the version, and this package states only the floor underneath it, so an app
 that upgrades keeps that choice through every build. Nothing here rewrites the
 range.
 
-`waniwani init` writes the newest published SDK it can reach, capped with a
-caret, and falls back to the declared floor when npm is unreachable. Set
+`waniwani init` writes the newest published SDK of the major the starter
+template is tested against, capped with a caret: `^1.0.2` while npm serves
+1.0.2. The kit's `package.json` names that major in `scaffoldDependencies`,
+apart from the peer floor, so an app on an older SDK can still take a kit
+release. When npm is unreachable, `init` writes that range as it is. Set
 `WANIWANI_OFFLINE=1` to skip the lookup entirely.
 
-The SDK is 0.x, where a caret stops at the next minor. `^0.20.0` picks up
-0.20.1 on the next install and never crosses to 0.21 on its own. When a newer
-minor is published, `waniwani check` says so and names the one-line edit; taking
-it is the app's call, since under 0.x a minor is a breaking change.
+Under 0.x a caret stops at the next minor: `^0.25.0` picks up 0.25.4 on the
+next install and never crosses to 0.26 on its own. When a newer 0.x minor is
+published, `waniwani check` says so and names the one-line edit; taking it is
+the app's call, since under 0.x a minor is a breaking change. From 1.x, a caret
+takes every minor and stops at the next major.
 
 ### The api/ folder is for the browser
 
