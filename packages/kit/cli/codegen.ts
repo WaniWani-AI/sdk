@@ -262,6 +262,16 @@ const GENERATED = ["src/waniwani.ts", "tsconfig.json", "package.json", ".waniwan
 /** Project files `generate()` replaces with its own version: `biome.json` whenever it is copied. */
 const REPLACED = [...GENERATED, "biome.json"];
 
+/**
+ * Where a build puts the app's own package.json and lockfile for the Docker
+ * image to install from. The generated package.json is another manifest, which
+ * the app's lockfile does not describe, so the two cannot sit side by side.
+ */
+const LOCKFILE_DIR = "lockfile";
+
+/** The lockfiles the Dockerfile installs from, in the order it prefers them. */
+const LOCKFILES = ["bun.lock", "package-lock.json"];
+
 /** Where a build records what it wrote, for the next build to clean up after. */
 const PROVENANCE = ".waniwani.json";
 
@@ -797,6 +807,39 @@ function generatePackageJson(
 }
 
 /**
+ * The files under `lockfile/`, so the image installs the versions the app's
+ * lockfile names. Empty when the app has no lockfile of its own, and when its
+ * manifest needs files the image does not have at install time: workspace
+ * packages, or patches. The Dockerfile then installs the generated package.json.
+ *
+ * Scripts are left out, because a `prepare` or `postinstall` of the repo's would
+ * run in an image that holds nothing but these two files.
+ */
+function lockedInstall(
+	app: App,
+	appPackageJson: PackageManifest | undefined,
+): Array<{ file: string; contents: string }> {
+	const lockfile = LOCKFILES.find((file) => existsSync(join(app.root, file)));
+	if (!lockfile || !appPackageJson) return [];
+
+	const { scripts: _scripts, ...manifest } = appPackageJson;
+	if (manifest.workspaces || manifest.patchedDependencies) return [];
+	const versions = Object.values({ ...manifest.dependencies, ...manifest.devDependencies });
+	if (versions.some((version) => /^(workspace|file|link):/.test(version))) return [];
+
+	return [
+		{
+			file: `${LOCKFILE_DIR}/package.json`,
+			contents: `${JSON.stringify(manifest, null, 2)}\n`,
+		},
+		{
+			file: `${LOCKFILE_DIR}/${lockfile}`,
+			contents: readFileSync(join(app.root, lockfile), "utf-8"),
+		},
+	];
+}
+
+/**
  * What the previous build recorded. A tree from a kit that built on the
  * distribution template recorded it in `.template.json`, which is read once so
  * this build removes that template's files.
@@ -915,23 +958,27 @@ export function generate(
 		}
 	}
 
+	const appPackageJsonPath = join(app.root, "package.json");
+	const appPackageJson = existsSync(appPackageJsonPath)
+		? (JSON.parse(readFileSync(appPackageJsonPath, "utf-8")) as PackageManifest)
+		: undefined;
+
+	const locked = layoutName === "build" ? lockedInstall(app, appPackageJson) : [];
+	for (const { file, contents } of locked) emit(file, contents);
+	const lockedFiles = locked.map(({ file }) => file);
+
 	// `.waniwani/` is not wiped between builds (`node_modules/` and `dist/` live
 	// there), so a file a previous build wrote and this one does not would sit
 	// in the output forever. Ejecting is left alone: that is a real repo, and git
 	// tracks deletions.
 	const views = app.widgets.map((widget) => `src/views/${widget.name}.tsx`);
 	if (layoutName === "build") {
-		const current = new Set([...fromProject, ...GENERATED, ...views]);
+		const current = new Set([...fromProject, ...GENERATED, ...lockedFiles, ...views]);
 		for (const file of [...(previous?.files ?? []), ...(previous?.views ?? []), ".template.json"]) {
 			if (current.has(file)) continue;
 			rmSync(join(root, file), { force: true });
 		}
 	}
-
-	const appPackageJsonPath = join(app.root, "package.json");
-	const appPackageJson = existsSync(appPackageJsonPath)
-		? (JSON.parse(readFileSync(appPackageJsonPath, "utf-8")) as PackageManifest)
-		: undefined;
 
 	emit(
 		"src/waniwani.ts",
@@ -966,7 +1013,7 @@ export function generate(
 						Object.keys(group).map((name) => [name, packageJson[kind as DependencyField]?.[name]]),
 					),
 				),
-				files: [...new Set([...fromProject, ...GENERATED])].filter(
+				files: [...new Set([...fromProject, ...GENERATED, ...lockedFiles])].filter(
 					(file) => file === PROVENANCE || existsSync(join(root, file)),
 				),
 				views,
