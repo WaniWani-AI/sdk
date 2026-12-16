@@ -14,6 +14,7 @@ import cors from "cors";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { type DocsApp, type DocsEntry, docsHandler } from "./docs.js";
 import { faviconHandler, faviconRedirect, isSvgMarkup } from "./favicon.js";
+import { healthHandler } from "./health.js";
 import type {
 	EndpointDefinition,
 	Shape,
@@ -302,6 +303,9 @@ export async function registerApp(server: AppServer, manifest: Manifest): Promis
 	// here, ahead of it. `WWW-Authenticate` is exposed because it is how an OAuth
 	// server tells that client where to sign in.
 	server.express.use("/mcp", cors({ exposedHeaders: ["WWW-Authenticate"] }));
+
+	// On every surface, with no way to turn it off: it says nothing about the app.
+	server.express.get("/health", healthHandler);
 
 	// Mounted here for the same ordering reason, from the narrowed lists, so a
 	// surface's page shows that surface. No app endpoint can take the path:

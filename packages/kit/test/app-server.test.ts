@@ -118,6 +118,16 @@ describe("CORS on /mcp", () => {
 	});
 });
 
+describe("health check", () => {
+	test("GET /health answers 200 and is never cached", async () => {
+		const origin = await serve({});
+		const response = await fetch(`${origin}/health`);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		expect(await response.json()).toEqual({ status: "ok" });
+	});
+});
+
 describe("favicon", () => {
 	test("favicon.svg serves the app's SVG", async () => {
 		const origin = await serve({ favicon: SVG });

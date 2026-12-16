@@ -572,6 +572,12 @@ export default defineApp({
 redirects there. Without the option both paths answer 404. Markup that is not
 an SVG document is not served, and the server logs why.
 
+### Every app answers a health check
+
+`GET /health` answers `200 {"status":"ok"}`, for a load balancer or a container
+orchestrator that probes a path over HTTP. It says the process accepts requests
+and checks nothing behind it. There is nothing to configure.
+
 ### Styling is Tailwind, and only Tailwind
 
 A widget styles itself with utility classes in its `ui.tsx`. There is no
@@ -815,7 +821,27 @@ vercel deploy --prebuilt          # or upload the tree a local build produced
 A prebuilt deploy skips the preset question entirely, since it uploads the tree
 and asks Vercel to build nothing.
 
-One thing the kit decides on the app's behalf, in that tree's own routing table:
+For a container, the build writes a `Dockerfile` in `.waniwani/`:
+
+```bash
+waniwani build
+docker build -t oney .waniwani
+docker run -p 3000:3000 --env-file .env oney      # MCP at /mcp, health check at /health
+```
+
+The image installs the versions your `bun.lock` or `package-lock.json` names, so
+commit that file. A lockfile that no longer matches `package.json` fails the
+image build. Without one of those two files next to `package.json`, the image
+installs the newest versions in range. The same goes for an app that uses
+`workspaces`, `patchedDependencies`, or a `workspace:`, `file:` or `link:`
+dependency.
+
+Behind a gateway or a load balancer, forward `X-Forwarded-Host` and
+`X-Forwarded-Proto`, plus `X-Forwarded-Prefix` when the app is served under a
+path. The widgets load their bundles from the URL those headers describe.
+
+On Vercel, the kit decides one thing on the app's behalf, in that tree's own
+routing table:
 
 ```json
 { "src": "/api(/.*)?", "dest": "/mcp" }
