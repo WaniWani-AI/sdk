@@ -18,6 +18,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import cors from "cors";
 import express, { type ErrorRequestHandler, type Express, type RequestHandler } from "express";
+import helmet from "helmet";
 import { developmentHtml, productionHtml } from "./html.js";
 
 // ---------------------------------------------------------------------- types
@@ -283,6 +284,10 @@ export class AppServer {
 		this.options = options;
 		this.mcp = new McpServer(info, options);
 		this.express = express();
+		// Widget bundles under /assets are loaded cross-origin by the MCP host's
+		// iframe (and are already exposed via `cors()`), so Helmet's default
+		// `Cross-Origin-Resource-Policy: same-origin` must be relaxed.
+		this.express.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 		this.express.use(express.json(json));
 	}
 
