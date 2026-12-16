@@ -95,9 +95,11 @@ Wait for confirmation before proceeding.
 ### 3a. Scaffold with the kit
 
 ```bash
-npx @waniwani/kit init {project-name} --yes
+npx @waniwani/kit@latest init {project-name} --yes
 cd {project-name}
 ```
+
+Keep `@latest`: without it npx can reuse a kit it cached earlier. Then read the `@waniwani/sdk` line in the new `package.json`. It must be `^1` or higher. Kit 2.0.0 and 2.0.1 write `^0.25.0`, one major behind. If you see that, set it to `^` followed by the version that `npm view @waniwani/sdk version` prints, before the first install. Never start from a copy of another app or of the old `mcp-distribution-template` repo: they pin old versions.
 
 `init` writes `waniwani.config.ts`, one tool (`tools/search-products.ts`) and one widget (`widgets/product-list/`), and installs. Run it with `.` instead of a name to scaffold into the current folder. See [the kit quickstart](https://docs.waniwani.ai/kit/quickstart) for the flags.
 
@@ -107,7 +109,7 @@ cd {project-name}
 cp .env.example .env
 ```
 
-Ask the user for their `WANIWANI_API_KEY` and update `.env`. Without a key the app still runs: flows need an explicit `store` (Step 5) and tracking is a no-op.
+Ask the user to put their `WANIWANI_API_KEY` in `.env` themselves. Never ask them to paste the key in the chat, and never print `.env`. Without a key the app still runs: flows need an explicit `store` (Step 5) and tracking is a no-op.
 
 ### 3c. Name the app
 

@@ -10,8 +10,8 @@ Run all checks before proceeding:
 # 1. Check SDK is installed
 cat package.json | grep '@waniwani/sdk'
 
-# 2. Check env var is set
-grep WANIWANI_API_KEY .env 2>/dev/null || grep WANIWANI_API_KEY .env.local 2>/dev/null
+# 2. Check env var is set (prints only "set" or "missing", never the key)
+cat .env .env.local 2>/dev/null | grep -q '^WANIWANI_API_KEY=.' && echo "WANIWANI_API_KEY set" || echo "WANIWANI_API_KEY missing"
 
 # 3. Check client singleton exists
 ls lib/waniwani.ts 2>/dev/null || ls src/lib/waniwani.ts 2>/dev/null
@@ -20,7 +20,7 @@ ls lib/waniwani.ts 2>/dev/null || ls src/lib/waniwani.ts 2>/dev/null
 ### If any check fails:
 
 - **SDK not installed**: Run `bun add @waniwani/sdk` (or npm/pnpm equivalent)
-- **No env var**: Ask the user for their API key. Create `.env` with `WANIWANI_API_KEY=wwk_...`
+- **No env var**: Ask the user to add `WANIWANI_API_KEY=wwk_...` to `.env` themselves. Never ask them to paste the key in the chat, and never print `.env`. Without a key, compile flows with `{ store: new MemoryKvStore() }`.
 - **No client singleton**: Create `lib/waniwani.ts`:
   ```typescript
   import { waniwani } from "@waniwani/sdk";
