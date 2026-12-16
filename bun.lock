@@ -82,7 +82,7 @@
     },
     "packages/kit": {
       "name": "@waniwani/kit",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "bin": {
         "waniwani": "dist/cli/index.js",
       },
