@@ -1212,7 +1212,7 @@ describe("widgetCspFromResourceJson", () => {
 		});
 	});
 
-	test("string entries pass as they are: the proxy page filters them", () => {
+	test("string entries pass unchanged: the proxy page filters them", () => {
 		expect(
 			widgetCspFromResourceJson({
 				csp: { connectDomains: ["*", "'self'", " https://a.example.test "] },
@@ -1240,7 +1240,7 @@ describe("widgetCspFromResourceJson", () => {
 		["a number", 3],
 		["an object", { 0: "https://api.example.test", length: 1 }],
 	] satisfies Array<[string, unknown]>) {
-		test(`a list that is ${label} is not kept as a list`, () => {
+		test(`a list that is ${label} is not kept`, () => {
 			const result = widgetCspFromResourceJson({
 				uri: URI,
 				html: HTML,

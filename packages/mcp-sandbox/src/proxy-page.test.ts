@@ -395,7 +395,7 @@ describe("both pages declare light and dark color schemes", () => {
 });
 
 describe("proxy page: the ready announcement", () => {
-	test("announces itself to its parent as soon as it runs", () => {
+	test("announces itself to its parent the moment it runs", () => {
 		const page = bootProxyPage();
 		const sent = page.announcements();
 		expect(sent).toHaveLength(1);
@@ -671,7 +671,7 @@ describe("proxy page: the widget CSP meta tag", () => {
 		expect(MAX_DOMAINS_PER_DIRECTIVE).toBe(64);
 	});
 
-	test("goes right after a leading doctype, the widget left as it was", () => {
+	test("goes right after a leading doctype, the widget left unchanged", () => {
 		const html =
 			"<!doctype html><html><head><title>t</title></head><body>x</body></html>";
 		const split = splitCspMeta(writtenWidgetHtml({ html }));
@@ -686,7 +686,7 @@ describe("proxy page: the widget CSP meta tag", () => {
 		expect(split.before + split.after).toBe(html);
 	});
 
-	test("an uppercase legacy doctype counts as a doctype", () => {
+	test("an uppercase legacy doctype is a doctype", () => {
 		const doctype =
 			'<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">';
 		const html = `${doctype}<html><body>x</body></html>`;
@@ -796,7 +796,7 @@ describe("proxy page: the widget policy", () => {
 		});
 	}
 
-	test("each list lands in its own directives, as the README table says", () => {
+	test("each list lands in its own directives, per the README table", () => {
 		const policy = writtenPolicy({
 			csp: {
 				connectDomains: ["https://api.example.test", "wss://live.example.test"],
@@ -891,7 +891,7 @@ describe("proxy page: the widget policy", () => {
 		["WSS://Live.Example.Test", "wss://live.example.test"],
 	];
 	for (const [entry, source] of kept) {
-		test(`keeps ${JSON.stringify(entry)} as ${source}`, () => {
+		test(`keeps ${JSON.stringify(entry)}, written ${source}`, () => {
 			const policy = writtenPolicy({
 				csp: { connectDomains: [entry], resourceDomains: [entry] },
 			});
@@ -1847,7 +1847,7 @@ describe("frame page: the in-memory document.cookie", () => {
 		});
 	}
 
-	test("max-age wins over a past expires, as in a browser", () => {
+	test("max-age wins over a past expires, like in a browser", () => {
 		const frame = writtenFramePage();
 		frame.setCookie(`a=1; expires=${past}; max-age=3600`);
 		expect(frame.readCookie()).toBe("a=1");
