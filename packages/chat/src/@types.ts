@@ -388,8 +388,11 @@ export interface ChatEmbedMcpConfig {
 	 * resource, MCP Apps shape). It hands both to the proxy page in the
 	 * browser, which renders the widget in an inner frame sandboxed with
 	 * `allow-scripts allow-forms` (an opaque origin), under a CSP built from
-	 * those domains: the widget's requests, form posts, loaded resources and
-	 * frame navigation reach only them. The frame loads `sandboxUrl` as you give it, with no referrer:
+	 * those domains: the widget's requests and loaded resources reach only
+	 * them. A form post or a navigation does not leave the widget frame, even
+	 * to a declared domain: the user sees an error page in the frame (or the
+	 * widget stays as it was), and no data leaves.
+	 * The frame loads `sandboxUrl` as you give it, with no referrer:
 	 * the chat adds no query string, and keeps one that you put in the URL.
 	 * Without `sandboxUrl`, frames load the resource URL directly, as before.
 	 */
@@ -458,9 +461,10 @@ export interface ChatEmbedProps
 	 * Hide the input bar at the bottom, making the chat read-only. MCP App
 	 * widgets in a read-only chat cannot call tools or send messages: their
 	 * `tools/call` and `ui/message` requests get a JSON-RPC error. Links they
-	 * open still open. With `sandboxUrl`, the widget's network requests, form
-	 * posts and loaded resources reach only the domains it declares, and it
-	 * cannot navigate its frame to another address.
+	 * open still open. With `sandboxUrl`, the widget's network requests and
+	 * loaded resources reach only the domains it declares. A form post or a
+	 * navigation does not leave the widget frame: the user sees an error page
+	 * in the frame (or the widget stays as it was), and no data leaves.
 	 */
 	readOnly?: boolean;
 	/**

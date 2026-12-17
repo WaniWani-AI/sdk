@@ -16,10 +16,11 @@
  * `csp` is the widget's declared domains (`_meta.ui.csp` of its resource, in
  * the MCP Apps shape). The proxy page builds the widget's Content Security
  * Policy from them and puts it in the `<head>` of the widget HTML, before any
- * widget markup. The widget's requests, form posts and loaded resources reach
- * only the declared origins, and a widget that declares nothing reaches none.
- * The proxy page's own CSP lets its child frame hold only `/frame`, so the
- * widget cannot navigate its frame to another address.
+ * widget markup. The widget's requests and loaded resources reach only the
+ * declared origins, and a widget that declares nothing reaches none. The proxy
+ * page's own CSP lets its child frame hold only `/frame`, so the widget cannot
+ * navigate its frame to another address, and a form post does not leave the
+ * frame either, even to a declared origin: no data leaves.
  *
  * The host side of the handshake comes from the proxy page of the AI SDK
  * renderer work in this repo. The inner frame keeps only the sandbox tokens

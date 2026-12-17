@@ -21,7 +21,7 @@ export const OWNERSHIP_PAGE_HTML = `<!DOCTYPE html>
 <h1>sandbox.waniwani.tools</h1>
 <p>Waniwani operates this host. It serves the sandbox pages that show MCP App widgets in past conversations on the Waniwani dashboard (app.waniwani.ai and eu.app.waniwani.ai).</p>
 <p>These pages set no cookie and store nothing. The dashboard sends no widget and no conversation data to this host: it gives them to the sandbox page inside the browser of the person who views them.</p>
-<p>The widget code then runs as its developer wrote it, with a Content Security Policy built from the domains its developer declared: its requests, forms and loaded resources go only to those domains, and it cannot move its frame to another address. It never gets the cookies or the session of the dashboard.</p>
+<p>The widget code then runs as its developer wrote it, with a Content Security Policy built from the domains its developer declared: its requests and loaded resources go only to those domains. It cannot move its frame to another address, and a form it sends does not leave its frame: the browser refuses it and no data is sent. It never gets the cookies or the session of the dashboard.</p>
 <p>To report a security problem, email <a href="${SECURITY_CONTACT}">security@waniwani.ai</a>. Our policy: <a href="${SECURITY_POLICY_URL}">${SECURITY_POLICY_URL}</a>.</p>
 </body>
 </html>

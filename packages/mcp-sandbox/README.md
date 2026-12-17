@@ -44,11 +44,11 @@ After that the proxy page relays every message: from its parent to the widget, a
 
 In a past conversation the dashboard chat is read-only. It answers a widget's `tools/call` and `ui/message` requests with a JSON-RPC error, so a replayed widget cannot call a tool of the MCP server or post a message in the chat. Links the widget opens still open.
 
-The widget's network requests, form posts and loaded resources are limited by its CSP (next section): they reach only the origins its developer declared for it. The proxy page's CSP lets its child frame hold only `/frame`, so the widget cannot navigate its frame to another address and carry data out in the URL. A widget that calls its own API from a declared domain still does so in a replay, as in the live conversation. The widget never gets the dashboard's cookies or session, because its origin is opaque.
+The widget's network requests and loaded resources are limited by its CSP (next section): they reach only the origins its developer declared for it. A form post does not leave the widget frame, even to a declared origin: the browser refuses it, the user sees an error page in the frame (or the widget stays as it was), and no data leaves. The proxy page's CSP lets its child frame hold only `/frame`, so the widget cannot navigate its frame to another address and carry data out in the URL. A widget that calls its own API from a declared domain still does so in a replay, as in the live conversation. The widget never gets the dashboard's cookies or session, because its origin is opaque.
 
 ## The CSPs
 
-The proxy page's CSP header holds `frame-ancestors` (only the dashboards may frame the page), `object-src 'none'` and `frame-src https://sandbox.waniwani.tools/frame` (this host's origin and the exact `/frame` path). With that `frame-src`, a navigation of the widget's frame to any other address is refused: the frame shows the browser's error page and no request leaves.
+The proxy page's CSP header holds `frame-ancestors` (only the dashboards may frame the page), `object-src 'none'` and `frame-src https://sandbox.waniwani.tools/frame` (this host's origin and the exact `/frame` path). With that `frame-src`, a navigation of the widget's frame to any other address is refused, and so is a form post, even to a declared origin, because it would navigate the frame: no request leaves, and the frame shows the browser's error page (Chrome) or keeps the widget (Safari).
 
 The frame page's CSP header stays on the widget's document, since the widget HTML replaces the page in the same document. It holds what is the same for every widget: `frame-ancestors` (this host and the dashboards), `object-src 'none'`, and `sandbox allow-scripts allow-forms`.
 
@@ -62,7 +62,7 @@ Each widget also gets a CSP of its own, built from the domains it declares in it
 | `img-src`, `font-src`, `media-src` | `blob: data:` and `resourceDomains` |
 | `worker-src` | `blob:` and `resourceDomains` |
 | `connect-src` | `connectDomains` |
-| `form-action` | the `http`/`https` entries of `connectDomains` |
+| `form-action` | the `http`/`https` entries of `connectDomains`; a post to them still does not leave the widget frame, because the proxy page's `frame-src` refuses the navigation |
 | `frame-src` | `frameDomains` |
 | `base-uri` | `baseUriDomains` and `resourceDomains` |
 | `object-src` | `'none'` |
