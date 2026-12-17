@@ -15,8 +15,11 @@
  *
  * `csp` is the widget's declared domains (`_meta.ui.csp` of its resource, in
  * the MCP Apps shape). The proxy page builds the widget's Content Security
- * Policy from them and puts it first in the widget HTML: only the declared
- * origins can be reached, and a widget that declares nothing reaches none.
+ * Policy from them and puts it in the `<head>` of the widget HTML, before any
+ * widget markup. The widget's requests, form posts and loaded resources reach
+ * only the declared origins, and a widget that declares nothing reaches none.
+ * The proxy page's own CSP lets its child frame hold only `/frame`, so the
+ * widget cannot navigate its frame to another address.
  *
  * The host side of the handshake comes from the proxy page of the AI SDK
  * renderer work in this repo. The inner frame keeps only the sandbox tokens
@@ -107,6 +110,12 @@ function proxyScript(): string {
 				formTargets.push(connect[i]);
 			}
 		}
+		var baseTargets = baseUri.slice();
+		for (var j = 0; j < resource.length; j++) {
+			if (baseTargets.indexOf(resource[j]) === -1) {
+				baseTargets.push(resource[j]);
+			}
+		}
 		return [
 			"default-src 'none'",
 			"script-src " + sources(resource, ["'unsafe-inline'", "'unsafe-eval'", "blob:", "data:"]),
@@ -118,7 +127,7 @@ function proxyScript(): string {
 			"connect-src " + sources(connect, []),
 			"form-action " + sources(formTargets, []),
 			"frame-src " + sources(frame, []),
-			"base-uri " + sources(baseUri, []),
+			"base-uri " + sources(baseTargets, []),
 			"object-src 'none'"
 		].join("; ");
 	}
@@ -126,11 +135,12 @@ function proxyScript(): string {
 	function withCsp(html, csp) {
 		var meta = '<meta http-equiv="Content-Security-Policy" content="' +
 			policyFor(csp).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '">';
-		var doctype = /^\\s*<!doctype[^>]*>/i.exec(html);
+		var body = html.charCodeAt(0) === 0xfeff ? html.slice(1) : html;
+		var doctype = /^[\\t\\n\\f\\r ]*<!doctype[^>]*>/i.exec(body);
 		if (doctype) {
-			return doctype[0] + meta + html.slice(doctype[0].length);
+			return doctype[0] + meta + body.slice(doctype[0].length);
 		}
-		return meta + html;
+		return "<!DOCTYPE html>" + meta + body;
 	}
 
 	function announce() {

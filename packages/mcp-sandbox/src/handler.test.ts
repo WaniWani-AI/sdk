@@ -260,7 +260,10 @@ describe("framePageCsp", () => {
 describe("proxyPageCsp", () => {
 	test("lists exactly the given origins in frame-ancestors", () => {
 		const directives = cspDirectives(
-			proxyPageCsp({ frameAncestors: ["http://localhost:3000"] }),
+			proxyPageCsp({
+				config: { frameAncestors: ["http://localhost:3000"] },
+				sandboxOrigin: HOST,
+			}),
 		);
 		expect(directives.get("frame-ancestors")).toEqual([
 			"http://localhost:3000",
@@ -269,13 +272,125 @@ describe("proxyPageCsp", () => {
 
 	test("never allows every site to frame the page", () => {
 		const directives = cspDirectives(
-			proxyPageCsp({ frameAncestors: DASHBOARDS }),
+			proxyPageCsp({
+				config: { frameAncestors: DASHBOARDS },
+				sandboxOrigin: HOST,
+			}),
 		);
 		const ancestors = directives.get("frame-ancestors") ?? [];
 		expect(ancestors).not.toContain("*");
 		expect(ancestors).not.toContain("https:");
 		expect(ancestors).not.toContain("http:");
 	});
+
+	test("is frame-ancestors, object-src 'none' and frame-src on the exact /frame path of the sandbox origin", () => {
+		expect(
+			proxyPageCsp({
+				config: { frameAncestors: DASHBOARDS },
+				sandboxOrigin: "https://sandbox.waniwani.tools",
+			}),
+		).toBe(
+			"frame-ancestors https://app.waniwani.ai https://eu.app.waniwani.ai; object-src 'none'; frame-src https://sandbox.waniwani.tools/frame",
+		);
+	});
+
+	for (const origin of [
+		"https://sandbox.example.test",
+		"http://127.0.0.1:3999",
+		"http://localhost:4000",
+		"https://other-sandbox.example.test:8443",
+	]) {
+		test(`frame-src holds only ${origin}/frame, whatever the frame ancestors`, () => {
+			const directives = cspDirectives(
+				proxyPageCsp({
+					config: { frameAncestors: ["https://dash.example.test"] },
+					sandboxOrigin: origin,
+				}),
+			);
+			expect(directives.get("frame-src")).toEqual([`${origin}/frame`]);
+			expect(directives.get("frame-ancestors")).toEqual([
+				"https://dash.example.test",
+			]);
+		});
+	}
+
+	test("frame-src never names a dashboard, a bare origin, a trailing slash or a keyword", () => {
+		const directives = cspDirectives(
+			proxyPageCsp({
+				config: { frameAncestors: DASHBOARDS },
+				sandboxOrigin: HOST,
+			}),
+		);
+		const frameSources = directives.get("frame-src") ?? [];
+		expect(frameSources).toHaveLength(1);
+		for (const forbidden of [
+			HOST,
+			`${HOST}/`,
+			`${HOST}/frame/`,
+			"'self'",
+			"*",
+			"https:",
+			...DASHBOARDS,
+		]) {
+			expect(frameSources).not.toContain(forbidden);
+		}
+	});
+});
+
+describe("the proxy page CSP header keeps the widget frame on /frame", () => {
+	test("GET /proxy carries exactly frame-ancestors, object-src 'none' and frame-src of this host's /frame", () => {
+		expect(get("/proxy").headers.get("content-security-policy")).toBe(
+			`frame-ancestors https://dash.example.test https://eu.dash.example.test; object-src 'none'; frame-src ${HOST}/frame`,
+		);
+	});
+
+	test("HEAD /proxy carries the same frame-src", () => {
+		const directives = cspDirectives(
+			get("/proxy", { method: "HEAD" }).headers.get("content-security-policy"),
+		);
+		expect(directives.get("frame-src")).toEqual([`${HOST}/frame`]);
+	});
+
+	test("a query string on /proxy does not reach frame-src", () => {
+		const directives = cspDirectives(
+			get("/proxy?uri=ui%3A%2F%2Fx&_retry=1").headers.get(
+				"content-security-policy",
+			),
+		);
+		expect(directives.get("frame-src")).toEqual([`${HOST}/frame`]);
+	});
+
+	for (const requestUrl of [
+		"http://127.0.0.1:3999/proxy",
+		"http://localhost:4000/proxy",
+		"https://sandbox.waniwani.tools/proxy",
+		"https://preview-123.example.test:8443/proxy",
+	]) {
+		test(`takes the origin of ${requestUrl}, port included`, () => {
+			const origin = new URL(requestUrl).origin;
+			const directives = cspDirectives(
+				handler(new Request(requestUrl)).headers.get("content-security-policy"),
+			);
+			expect(directives.get("frame-src")).toEqual([`${origin}/frame`]);
+		});
+	}
+
+	test("the frame page CSP does not gain a frame-src, so the widget's own frameDomains still decide", () => {
+		const directives = cspDirectives(
+			get("/frame").headers.get("content-security-policy"),
+		);
+		expect(directives.has("frame-src")).toBe(false);
+		expect(directives.has("child-src")).toBe(false);
+	});
+
+	for (const path of ["/", "/.well-known/security.txt", "/nope"]) {
+		test(`${path} does not gain the proxy frame-src`, () => {
+			const directives = cspDirectives(
+				get(path).headers.get("content-security-policy"),
+			);
+			expect(directives.get("frame-src")).toBeUndefined();
+		});
+	}
 });
 
 describe("the ownership page and security.txt", () => {

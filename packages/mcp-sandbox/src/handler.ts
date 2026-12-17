@@ -62,11 +62,20 @@ const COMMON_HEADERS = {
 	"X-Content-Type-Options": "nosniff",
 };
 
-/** The CSP of the proxy page: who may frame it, and no plugins. */
-export function proxyPageCsp(config: SandboxConfig): string {
+/**
+ * The CSP of the proxy page: who may frame it, no plugins, and its child
+ * frame may hold only the frame page of this host. A widget that navigates
+ * its own frame to another address is refused, so it cannot carry data out
+ * in a URL.
+ */
+export function proxyPageCsp(input: {
+	config: SandboxConfig;
+	sandboxOrigin: string;
+}): string {
 	return [
-		`frame-ancestors ${config.frameAncestors.join(" ")}`,
+		`frame-ancestors ${input.config.frameAncestors.join(" ")}`,
 		"object-src 'none'",
+		`frame-src ${input.sandboxOrigin}${FRAME_PAGE_PATH}`,
 	].join("; ");
 }
 
@@ -134,7 +143,10 @@ export function createRequestHandler(
 					headers: {
 						"Content-Type": "text/html; charset=utf-8",
 						"Cache-Control": "no-store",
-						"Content-Security-Policy": proxyPageCsp(config),
+						"Content-Security-Policy": proxyPageCsp({
+							config,
+							sandboxOrigin: url.origin,
+						}),
 					},
 				});
 			case FRAME_PAGE_PATH:

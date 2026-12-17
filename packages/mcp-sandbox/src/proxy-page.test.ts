@@ -308,7 +308,15 @@ function expectedPolicy(declared: Declared): Map<string, string[]> {
 			),
 		],
 		["frame-src", list([], declared.frame ?? [])],
-		["base-uri", list([], declared.baseUri ?? [])],
+		[
+			"base-uri",
+			list(
+				[],
+				[...(declared.baseUri ?? []), ...resource].filter(
+					(entry, index, all) => all.indexOf(entry) === index,
+				),
+			),
+		],
 		["object-src", ["'none'"]],
 	]);
 }
@@ -562,7 +570,9 @@ describe("proxy page: the inner frame", () => {
 		page.frameReady();
 		const writes = page.writes();
 		expect(writes).toHaveLength(1);
-		expect(withoutCspMeta(htmlOf(writes[0].data))).toBe("<p>first</p>");
+		expect(withoutCspMeta(htmlOf(writes[0].data))).toBe(
+			"<!DOCTYPE html><p>first</p>",
+		);
 	});
 
 	test("a second resource-ready after the write is ignored too", () => {
@@ -572,7 +582,9 @@ describe("proxy page: the inner frame", () => {
 		page.fromParent(resourceReady({ html: "<p>second</p>" }));
 		expect(page.frames).toHaveLength(1);
 		expect(page.writes()).toHaveLength(1);
-		expect(withoutCspMeta(htmlOf(page.writes()[0].data))).toBe("<p>first</p>");
+		expect(withoutCspMeta(htmlOf(page.writes()[0].data))).toBe(
+			"<!DOCTYPE html><p>first</p>",
+		);
 	});
 
 	test("the second resource-ready before the write is not relayed to the widget", () => {
@@ -592,7 +604,9 @@ describe("proxy page: the inner frame", () => {
 		page.fromParent(resourceReady({ html: "<p>real</p>" }));
 		expect(page.appended).toHaveLength(1);
 		page.frameReady();
-		expect(withoutCspMeta(htmlOf(page.writes()[0].data))).toBe("<p>real</p>");
+		expect(withoutCspMeta(htmlOf(page.writes()[0].data))).toBe(
+			"<!DOCTYPE html><p>real</p>",
+		);
 	});
 
 	test("a parent message with another method creates nothing", () => {
@@ -662,7 +676,9 @@ describe("proxy page: the frame write", () => {
 		expect(page.writes()).toHaveLength(0);
 		page.frameReady();
 		expect(page.writes()).toHaveLength(1);
-		expect(withoutCspMeta(htmlOf(page.writes()[0].data))).toBe("<p>w</p>");
+		expect(withoutCspMeta(htmlOf(page.writes()[0].data))).toBe(
+			"<!DOCTYPE html><p>w</p>",
+		);
 	});
 });
 
@@ -695,22 +711,22 @@ describe("proxy page: the widget CSP meta tag", () => {
 		expect(split.before + split.after).toBe(html);
 	});
 
-	test("goes at the very start when there is no doctype", () => {
+	test("goes after an added <!DOCTYPE html> when there is no doctype", () => {
 		const html = "<html><head></head><body>x</body></html>";
 		const split = splitCspMeta(writtenWidgetHtml({ html }));
-		expect(split.before).toBe("");
+		expect(split.before).toBe("<!DOCTYPE html>");
 		expect(split.after).toBe(html);
 	});
 
-	test("goes at the very start of a bare fragment", () => {
+	test("goes after an added <!DOCTYPE html> in a bare fragment", () => {
 		const split = splitCspMeta(writtenWidgetHtml({ html: "<p>w</p>" }));
-		expect(split.before).toBe("");
+		expect(split.before).toBe("<!DOCTYPE html>");
 		expect(split.after).toBe("<p>w</p>");
 	});
 
 	test("is written for an empty widget too", () => {
 		const split = splitCspMeta(writtenWidgetHtml({ html: "" }));
-		expect(split.before).toBe("");
+		expect(split.before).toBe("<!DOCTYPE html>");
 		expect(split.after).toBe("");
 	});
 
@@ -734,7 +750,7 @@ describe("proxy page: the widget CSP meta tag", () => {
 		const html =
 			"<html><head><script>first()</script></head><body>x</body></html>";
 		const split = splitCspMeta(writtenWidgetHtml({ html }));
-		expect(split.before).toBe("");
+		expect(split.before).toBe("<!DOCTYPE html>");
 		expect(split.after).toBe(html);
 	});
 
@@ -770,6 +786,331 @@ describe("proxy page: the widget CSP meta tag", () => {
 		expect(first?.tagName.toLowerCase()).toBe("meta");
 		expect(first?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
 		expect(first?.getAttribute("content")).toBe(splitCspMeta(html).content);
+	});
+});
+
+const DOCTYPE_ONLY = /^[\t\n\f\r ]*<!doctype[^>]*>$/i;
+
+describe("proxy page: the CSP meta is the first element whatever the widget starts with", () => {
+	const widget = "<html><head><title>t</title></head><body>x</body></html>";
+	const cases: ReadonlyArray<
+		readonly [label: string, html: string, before: string, after: string]
+	> = [
+		[
+			"a no-break space (U+00A0) before the doctype",
+			`\u00a0<!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			`\u00a0<!doctype html>${widget}`,
+		],
+		[
+			"a line separator (U+2028) before the doctype",
+			`\u2028<!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			`\u2028<!doctype html>${widget}`,
+		],
+		[
+			"an ideographic space (U+3000) before the doctype",
+			`\u3000<!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			`\u3000<!doctype html>${widget}`,
+		],
+		[
+			"a vertical tab (U+000B) before the doctype",
+			`\u000b<!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			`\u000b<!doctype html>${widget}`,
+		],
+		[
+			"a thin space (U+2009) before the doctype",
+			`\u2009<!DOCTYPE html>${widget}`,
+			"<!DOCTYPE html>",
+			`\u2009<!DOCTYPE html>${widget}`,
+		],
+		[
+			"a space then a no-break space before the doctype",
+			` \u00a0<!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			` \u00a0<!doctype html>${widget}`,
+		],
+		[
+			"one byte-order mark before the doctype",
+			`\ufeff<!doctype html>${widget}`,
+			"<!doctype html>",
+			widget,
+		],
+		[
+			"a byte-order mark then ASCII whitespace before the doctype",
+			`\ufeff \n<!DOCTYPE html>${widget}`,
+			" \n<!DOCTYPE html>",
+			widget,
+		],
+		[
+			"two byte-order marks before the doctype",
+			`\ufeff\ufeff<!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			`\ufeff<!doctype html>${widget}`,
+		],
+		[
+			"a byte-order mark after a space",
+			` \ufeff<!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			` \ufeff<!doctype html>${widget}`,
+		],
+		[
+			"a byte-order mark and no doctype",
+			"\ufeff<p>w</p>",
+			"<!DOCTYPE html>",
+			"<p>w</p>",
+		],
+		["only a byte-order mark", "\ufeff", "<!DOCTYPE html>", ""],
+		[
+			"tab, line feed, form feed, carriage return and space before the doctype",
+			`\t\n\f\r <!doctype html>${widget}`,
+			"\t\n\f\r <!doctype html>",
+			widget,
+		],
+		[
+			"a comment before the doctype",
+			`<!-- built --><!doctype html>${widget}`,
+			"<!DOCTYPE html>",
+			`<!-- built --><!doctype html>${widget}`,
+		],
+		[
+			"whitespace and a comment before the doctype",
+			`\n<!-- built -->\n<!DOCTYPE html>${widget}`,
+			"<!DOCTYPE html>",
+			`\n<!-- built -->\n<!DOCTYPE html>${widget}`,
+		],
+		["no doctype at all", widget, "<!DOCTYPE html>", widget],
+		["a bare text node", "hello", "<!DOCTYPE html>", "hello"],
+		["only ASCII whitespace", " \n\t", "<!DOCTYPE html>", " \n\t"],
+		["an empty html", "", "<!DOCTYPE html>", ""],
+		[
+			"an empty html element",
+			"<html></html>",
+			"<!DOCTYPE html>",
+			"<html></html>",
+		],
+		[
+			"a doctype with no closing bracket",
+			"<!DOCTYPE html",
+			"<!DOCTYPE html>",
+			"<!DOCTYPE html",
+		],
+	];
+
+	for (const [label, html, before, after] of cases) {
+		test(`${label}: meta right after ${JSON.stringify(before)}`, () => {
+			const written = writtenWidgetHtml({
+				html,
+				csp: { connectDomains: ["https://api.example.test"] },
+			});
+			const split = splitCspMeta(written);
+			expect(split.before).toBe(before);
+			expect(split.after).toBe(after);
+			expect(split.before).toMatch(DOCTYPE_ONLY);
+			expect(policyDirectives(split.content).get("connect-src")).toEqual([
+				"https://api.example.test",
+			]);
+		});
+	}
+
+	test("for every case, only ASCII whitespace and one doctype come before the meta", () => {
+		for (const [, html] of cases) {
+			const written = writtenWidgetHtml({ html });
+			const at = written.search(CSP_META);
+			expect(at).toBeGreaterThan(0);
+			const prefix = written.slice(0, at);
+			expect(prefix).toMatch(DOCTYPE_ONLY);
+			expect(prefix.match(/<!doctype/gi)).toHaveLength(1);
+			expect(prefix).not.toMatch(/[^\t\n\f\r !-~]/);
+		}
+	});
+
+	test("the written html never starts with a byte-order mark", () => {
+		for (const [, html] of cases) {
+			expect(writtenWidgetHtml({ html }).charCodeAt(0)).not.toBe(0xfeff);
+		}
+	});
+});
+
+describe("proxy page: base-uri takes baseUriDomains and resourceDomains", () => {
+	test("resourceDomains alone reach base-uri", () => {
+		const policy = writtenPolicy({
+			csp: { resourceDomains: ["https://cdn.example.test"] },
+		});
+		expect(policy.get("base-uri")).toEqual(["https://cdn.example.test"]);
+	});
+
+	test("baseUriDomains alone reach base-uri", () => {
+		const policy = writtenPolicy({
+			csp: { baseUriDomains: ["https://base.example.test"] },
+		});
+		expect(policy.get("base-uri")).toEqual(["https://base.example.test"]);
+	});
+
+	test("baseUriDomains come first, then the resourceDomains not already listed", () => {
+		const policy = writtenPolicy({
+			csp: {
+				resourceDomains: ["https://c.example.test", "https://a.example.test"],
+				baseUriDomains: ["https://b.example.test", "https://c.example.test"],
+			},
+		});
+		expect(policy.get("base-uri")).toEqual([
+			"https://b.example.test",
+			"https://c.example.test",
+			"https://a.example.test",
+		]);
+	});
+
+	test("an origin in both lists, written two ways, is listed once", () => {
+		const policy = writtenPolicy({
+			csp: {
+				baseUriDomains: ["HTTPS://Next.Example.TEST/_next/"],
+				resourceDomains: [
+					" https://next.example.test ",
+					"https://next.example.test/x",
+				],
+			},
+		});
+		expect(policy.get("base-uri")).toEqual(["https://next.example.test"]);
+	});
+
+	test("an entry of either list that is dropped elsewhere is dropped from base-uri too", () => {
+		const policy = writtenPolicy({
+			csp: {
+				baseUriDomains: ["*", "'self'", "data:"],
+				resourceDomains: [
+					"https:",
+					"javascript:alert(1)",
+					"https://ok.example.test",
+					"'unsafe-inline'",
+				],
+			},
+		});
+		expect(policy.get("base-uri")).toEqual(["https://ok.example.test"]);
+	});
+
+	test("both lists empty or absent leave base-uri at 'none'", () => {
+		for (const csp of [
+			{},
+			{ baseUriDomains: [], resourceDomains: [] },
+			{ baseUriDomains: ["*"], resourceDomains: ["'self'"] },
+		]) {
+			expect(writtenPolicy({ csp }).get("base-uri")).toEqual(["'none'"]);
+		}
+	});
+
+	test("an origin declared only in connectDomains or frameDomains stays out of base-uri", () => {
+		const policy = writtenPolicy({
+			csp: {
+				connectDomains: ["https://api.example.test"],
+				frameDomains: ["https://embed.example.test"],
+			},
+		});
+		expect(policy.get("base-uri")).toEqual(["'none'"]);
+	});
+
+	test("an origin in neither list stays refused next to the declared ones", () => {
+		const policy = writtenPolicy({
+			csp: {
+				connectDomains: ["https://api.example.test"],
+				frameDomains: ["https://embed.example.test"],
+				resourceDomains: ["https://cdn.example.test"],
+				baseUriDomains: ["https://base.example.test"],
+			},
+		});
+		expect(policy.get("base-uri")).toEqual([
+			"https://base.example.test",
+			"https://cdn.example.test",
+		]);
+	});
+
+	test("a wildcard resource domain reaches base-uri unchanged", () => {
+		const policy = writtenPolicy({
+			csp: { resourceDomains: ["https://*.example.test"] },
+		});
+		expect(policy.get("base-uri")).toEqual(["https://*.example.test"]);
+	});
+
+	test("base-uri reads only the first 64 resource domains, like the resource directives", () => {
+		const domains = Array.from(
+			{ length: 70 },
+			(_, i) => `https://r${i}.example.test`,
+		);
+		const policy = writtenPolicy({ csp: { resourceDomains: domains } });
+		expect(policy.get("base-uri")).toEqual(domains.slice(0, 64));
+		expect(policy.get("img-src")).toEqual([
+			"blob:",
+			"data:",
+			...domains.slice(0, 64),
+		]);
+	});
+
+	test("64 base domains and 64 other resource domains all reach base-uri", () => {
+		const base = Array.from(
+			{ length: 64 },
+			(_, i) => `https://b${i}.example.test`,
+		);
+		const resource = Array.from(
+			{ length: 64 },
+			(_, i) => `https://r${i}.example.test`,
+		);
+		const policy = writtenPolicy({
+			csp: { baseUriDomains: base, resourceDomains: resource },
+		});
+		expect(policy.get("base-uri")).toEqual([...base, ...resource]);
+	});
+
+	test("the other directives do not change: base domains reach no fetch directive", () => {
+		const policy = writtenPolicy({
+			csp: {
+				baseUriDomains: ["https://base.example.test"],
+				resourceDomains: ["https://cdn.example.test"],
+			},
+		});
+		expect(sortedPolicy(policy)).toEqual(
+			sortedPolicy(
+				new Map([
+					["default-src", ["'none'"]],
+					[
+						"script-src",
+						[
+							"'unsafe-inline'",
+							"'unsafe-eval'",
+							"blob:",
+							"data:",
+							"https://cdn.example.test",
+						],
+					],
+					[
+						"style-src",
+						["'unsafe-inline'", "blob:", "data:", "https://cdn.example.test"],
+					],
+					["img-src", ["blob:", "data:", "https://cdn.example.test"]],
+					["font-src", ["blob:", "data:", "https://cdn.example.test"]],
+					["media-src", ["blob:", "data:", "https://cdn.example.test"]],
+					["worker-src", ["blob:", "https://cdn.example.test"]],
+					["connect-src", ["'none'"]],
+					["form-action", ["'none'"]],
+					["frame-src", ["'none'"]],
+					[
+						"base-uri",
+						["https://base.example.test", "https://cdn.example.test"],
+					],
+					["object-src", ["'none'"]],
+				]),
+			),
+		);
+	});
+
+	test("resourceDomains in base-uri never widen form-action, connect-src or frame-src", () => {
+		const policy = writtenPolicy({
+			csp: { resourceDomains: ["https://cdn.example.test"] },
+		});
+		expect(policy.get("form-action")).toEqual(["'none'"]);
+		expect(policy.get("connect-src")).toEqual(["'none'"]);
+		expect(policy.get("frame-src")).toEqual(["'none'"]);
 	});
 });
 
@@ -1625,7 +1966,7 @@ describe("proxy page and frame page together", () => {
 		expect(frame.calls.map((c) => c.op)).toEqual(["open", "write", "close"]);
 		const [html] = frame.writtenHtml();
 		const split = splitCspMeta(html);
-		expect(split.before).toBe("");
+		expect(split.before).toBe("<!DOCTYPE html>");
 		expect(split.after).toBe(widget);
 		expect(sortedPolicy(policyDirectives(split.content))).toEqual(
 			sortedPolicy(expectedPolicy({ connect: ["https://api.example.test"] })),

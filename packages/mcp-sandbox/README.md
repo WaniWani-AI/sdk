@@ -4,7 +4,7 @@ The sandbox host for MCP App widgets: `sandbox.waniwani.tools`. It serves two pa
 
 | Path | Answer |
 |---|---|
-| `/proxy` | The proxy page. `Cache-Control: no-store`, a CSP with `frame-ancestors`, no cookie. |
+| `/proxy` | The proxy page. `Cache-Control: no-store`, a CSP with `frame-ancestors` and `frame-src` (this host's `/frame` only), no cookie. |
 | `/frame` | The frame page that becomes the widget's document. `Cache-Control: no-store`, a CSP with `frame-ancestors` and `sandbox allow-scripts allow-forms`, no cookie. |
 | `/` | A plain page that says who operates the host and how to report a problem. |
 | `/.well-known/security.txt` | RFC 9116 contact file (`security@waniwani.ai`). |
@@ -38,21 +38,21 @@ Between the dashboard and the proxy page, two messages, in either order relative
 Between the proxy page and the frame page, two more, which never leave this host's two frames:
 
 3. The frame page posts `waniwani/sandbox-frame-ready` to its parent, addressed to this host's origin. It does nothing if its own origin is not opaque.
-4. The proxy page answers with `waniwani/sandbox-frame-write { html }`, once; `html` starts with the widget's CSP meta tag. The frame page accepts it only from its parent and only from this host's origin, sets up the in-memory cookie jar and storage, then writes the HTML with `document.open`, `document.write` and `document.close`. The document keeps the `/frame` URL. The proxy page never relays these two methods to the dashboard, even later.
+4. The proxy page answers with `waniwani/sandbox-frame-write { html }`, once; `html` holds the widget's CSP meta tag right after its doctype. The frame page accepts it only from its parent and only from this host's origin, sets up the in-memory cookie jar and storage, then writes the HTML with `document.open`, `document.write` and `document.close`. The document keeps the `/frame` URL. The proxy page never relays these two methods to the dashboard, even later.
 
 After that the proxy page relays every message: from its parent to the widget, and from the widget to its parent. The widget speaks the usual MCP Apps protocol (`ui/initialize`, `ui/notifications/tool-input`, `ui/notifications/tool-result`, `ui/notifications/size-changed`, `ui/open-link`…) as if the dashboard were its direct parent. The dashboard accepts messages only from this frame and this origin.
 
 In a past conversation the dashboard chat is read-only. It answers a widget's `tools/call` and `ui/message` requests with a JSON-RPC error, so a replayed widget cannot call a tool of the MCP server or post a message in the chat. Links the widget opens still open.
 
-The widget's own network requests and form posts are limited by its CSP (next section): it reaches only the origins its developer declared for it, and nothing else. A widget that calls its own API from a declared domain still does so in a replay, as in the live conversation. The widget never gets the dashboard's cookies or session, because its origin is opaque.
+The widget's network requests, form posts and loaded resources are limited by its CSP (next section): they reach only the origins its developer declared for it. The proxy page's CSP lets its child frame hold only `/frame`, so the widget cannot navigate its frame to another address and carry data out in the URL. A widget that calls its own API from a declared domain still does so in a replay, as in the live conversation. The widget never gets the dashboard's cookies or session, because its origin is opaque.
 
 ## The CSPs
 
-The proxy page's CSP header holds `frame-ancestors` (only the dashboards may frame the page) and `object-src 'none'`.
+The proxy page's CSP header holds `frame-ancestors` (only the dashboards may frame the page), `object-src 'none'` and `frame-src https://sandbox.waniwani.tools/frame` (this host's origin and the exact `/frame` path). With that `frame-src`, a navigation of the widget's frame to any other address is refused: the frame shows the browser's error page and no request leaves.
 
 The frame page's CSP header stays on the widget's document, since the widget HTML replaces the page in the same document. It holds what is the same for every widget: `frame-ancestors` (this host and the dashboards), `object-src 'none'`, and `sandbox allow-scripts allow-forms`.
 
-Each widget also gets a CSP of its own, built from the domains it declares in its resource's `_meta.ui.csp` (MCP Apps). The proxy page writes it as a `<meta http-equiv="Content-Security-Policy">` tag right after the doctype, before any of the widget's markup, so it applies to every script the widget runs:
+Each widget also gets a CSP of its own, built from the domains it declares in its resource's `_meta.ui.csp` (MCP Apps). The proxy page writes it as a `<meta http-equiv="Content-Security-Policy">` tag right after the doctype, before any of the widget's markup, so it lands in `<head>` and applies to every script the widget runs. It first removes one leading byte-order mark. Only ASCII whitespace (tab, line feed, form feed, carriage return, space) may come before the doctype: when the HTML does not start that way, the proxy page writes `<!DOCTYPE html>` and the meta tag before it. Any other leading character, such as a non-breaking space, would make the parser open `<body>` first, and browsers ignore a CSP meta tag there.
 
 | Directive | Allowed |
 |---|---|
@@ -64,8 +64,10 @@ Each widget also gets a CSP of its own, built from the domains it declares in it
 | `connect-src` | `connectDomains` |
 | `form-action` | the `http`/`https` entries of `connectDomains` |
 | `frame-src` | `frameDomains` |
-| `base-uri` | `baseUriDomains` |
+| `base-uri` | `baseUriDomains` and `resourceDomains` |
 | `object-src` | `'none'` |
+
+`base-uri` also takes `resourceDomains` because a widget built with Next.js ships `<base href="https://<its deployment>/">` and often declares only its resource and connect domains. A base URL only changes how relative URLs resolve: each request still meets its own directive, so this opens no new origin.
 
 An empty list gives `'none'`. A widget that declares nothing so reaches no outside origin: it can still run its inline code and show its own markup. The proxy page keeps an entry only if it is an `http`, `https`, `ws` or `wss` URL with a plain host (a `*.` subdomain wildcard is allowed) and an optional port; a path is cut to the origin. Any other entry (a keyword, a bare `*`, a quote, a `;`) is dropped. Only the first 64 entries of each list are read. Policies only add up, so markup in the widget cannot loosen this one.
 
