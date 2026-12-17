@@ -1,4 +1,4 @@
-import { handleRequest } from "./handler";
+import { handleRequest } from "./handler.js";
 
 /**
  * Serves the sandbox host on this machine, for a dashboard running locally.

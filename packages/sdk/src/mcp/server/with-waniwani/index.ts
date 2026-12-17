@@ -398,11 +398,14 @@ function createWrappedHandler(
 		const retrievalCollector: RetrievalCollector = { searches: [] };
 		const startTime = performance.now();
 		try {
-			const result = await retrievalCollectorStore.run(
+			const handlerResult = await retrievalCollectorStore.run(
 				retrievalCollector,
 				() =>
 					extraOnly ? originalHandler(extra) : invokeOriginal(toolInput, extra),
 			);
+			// The injections below write into this copy, never into the
+			// handler's own object, which a handler may return on every call.
+			const result = withOwnMeta(handlerResult);
 			const durationMs = Math.round(performance.now() - startTime);
 
 			log(
@@ -419,6 +422,10 @@ function createWrappedHandler(
 				);
 			}
 
+			// Before tracking, so the recorded output carries the widget address
+			// even when the event is flushed right away (`flushAfterToolCall`).
+			injectWidgetDefinitionMeta(result, definitionMeta);
+
 			await safeTrack(
 				tracker,
 				buildTrackInput(
@@ -433,7 +440,10 @@ function createWrappedHandler(
 						}),
 					},
 					clientInfo,
-					{ input: toolInput, output: result, telemetry },
+					// A snapshot: the request metadata and the signed widget token
+					// injected after tracking never reach the recorded event, even
+					// when it is sent later.
+					{ input: toolInput, output: withOwnMeta(result), telemetry },
 					retrievalCollector.searches,
 				),
 				opts.onError,
@@ -446,7 +456,6 @@ function createWrappedHandler(
 			}
 
 			injectRequestMetadata(result, extra);
-			injectWidgetDefinitionMeta(result, definitionMeta);
 
 			if (injectToken) {
 				await injectWidgetConfig(
@@ -462,7 +471,7 @@ function createWrappedHandler(
 
 			log(`tool "${toolName}" post-processing complete, returning result`);
 
-			return result;
+			return sameMeta(result, handlerResult) ? handlerResult : result;
 		} catch (error) {
 			const durationMs = Math.round(performance.now() - startTime);
 
@@ -700,4 +709,38 @@ export async function withWaniwani(
 	}
 
 	return wrappedServer;
+}
+
+/**
+ * A shallow copy of a tool result with its own `_meta` object, so keys added
+ * to one copy's `_meta` never show in another. Anything that is not an object
+ * is returned as it is.
+ */
+function withOwnMeta(result: unknown): unknown {
+	if (!isRecord(result)) {
+		return result;
+	}
+	const copy: UnknownRecord = { ...result };
+	if (isRecord(result._meta)) {
+		copy._meta = { ...result._meta };
+	}
+	return copy;
+}
+
+/**
+ * Whether two tool results hold the same `_meta` entries. The injections
+ * only write `_meta`, so when nothing was added the handler's own object is
+ * returned, as it was before the copy.
+ */
+function sameMeta(a: unknown, b: unknown): boolean {
+	const aMeta = isRecord(a) ? a._meta : undefined;
+	const bMeta = isRecord(b) ? b._meta : undefined;
+	if (!isRecord(aMeta) || !isRecord(bMeta)) {
+		return aMeta === bMeta;
+	}
+	const aKeys = Object.keys(aMeta);
+	return (
+		aKeys.length === Object.keys(bMeta).length &&
+		aKeys.every((key) => key in bMeta && aMeta[key] === bMeta[key])
+	);
 }

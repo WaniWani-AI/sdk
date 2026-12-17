@@ -75,6 +75,52 @@ export function widgetHtmlFromResourceJson(body: unknown): string | undefined {
 }
 
 /**
+ * The domains a widget declares in its resource's `_meta.ui.csp` (MCP Apps).
+ * The sandbox proxy page builds the widget's CSP from them.
+ */
+export type WidgetCsp = {
+	connectDomains?: string[];
+	resourceDomains?: string[];
+	frameDomains?: string[];
+	baseUriDomains?: string[];
+};
+
+const WIDGET_CSP_KEYS: (keyof WidgetCsp)[] = [
+	"connectDomains",
+	"resourceDomains",
+	"frameDomains",
+	"baseUriDomains",
+];
+
+/**
+ * Reads the declared widget domains from the JSON answer of a resource
+ * endpoint (`{ uri, html, csp }`). Only string entries of the four MCP Apps
+ * lists are kept; anything else gives no CSP, and the proxy page then applies
+ * its default, which allows no outside origin.
+ */
+export function widgetCspFromResourceJson(
+	body: unknown,
+): WidgetCsp | undefined {
+	if (!body || typeof body !== "object" || !("csp" in body)) {
+		return undefined;
+	}
+	const csp = body.csp;
+	if (!csp || typeof csp !== "object") {
+		return undefined;
+	}
+	const result: WidgetCsp = {};
+	for (const key of WIDGET_CSP_KEYS) {
+		const list: unknown = Reflect.get(csp, key);
+		if (Array.isArray(list)) {
+			result[key] = list.filter(
+				(entry): entry is string => typeof entry === "string",
+			);
+		}
+	}
+	return result;
+}
+
+/**
  * Whether a widget's `ui/open-link` URL may be opened. The widget's content
  * comes from the MCP server, so a `javascript:` or `data:` URL never reaches
  * `window.open`, which would run it against the host page's origin.
@@ -385,6 +431,7 @@ export function McpAppFrame({
 		// whichever order they arrive.
 		const resourceFetch = new AbortController();
 		let widgetHtml: string | null = null;
+		let widgetCsp: WidgetCsp | undefined;
 		let proxyReady = false;
 		let resourceSent = false;
 		const sendResourceToProxy = () => {
@@ -395,7 +442,11 @@ export function McpAppFrame({
 			postToIframe({
 				jsonrpc: "2.0",
 				method: SANDBOX_RESOURCE_READY_METHOD,
-				params: { html: widgetHtml, sandbox: SANDBOXED_WIDGET_SANDBOX },
+				params: {
+					html: widgetHtml,
+					sandbox: SANDBOXED_WIDGET_SANDBOX,
+					...(widgetCsp && { csp: widgetCsp }),
+				},
 			});
 		};
 		if (sandboxOrigin) {
@@ -415,6 +466,7 @@ export function McpAppFrame({
 						return;
 					}
 					widgetHtml = html;
+					widgetCsp = widgetCspFromResourceJson(body);
 					sendResourceToProxy();
 				})
 				.catch(() => {

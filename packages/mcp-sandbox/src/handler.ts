@@ -1,5 +1,10 @@
-import { OWNERSHIP_PAGE_HTML, securityTxt } from "./pages";
-import { PROXY_PAGE_HTML } from "./proxy-page";
+import { OWNERSHIP_PAGE_HTML, securityTxt } from "./pages.js";
+import {
+	FRAME_PAGE_HTML,
+	FRAME_PAGE_PATH,
+	INNER_FRAME_SANDBOX_TOKENS,
+	PROXY_PAGE_HTML,
+} from "./proxy-page.js";
 
 /** The path of the proxy page. The chat's `mcp.sandboxUrl` points here. */
 export const PROXY_PAGE_PATH = "/proxy";
@@ -57,15 +62,31 @@ const COMMON_HEADERS = {
 	"X-Content-Type-Options": "nosniff",
 };
 
-/**
- * The CSP of the proxy page. The widget's `srcdoc` frame inherits it, so it
- * holds only what no widget needs: who may frame the page, and no plugins.
- * Scripts, styles, images and network calls stay open for the widget.
- */
+/** The CSP of the proxy page: who may frame it, and no plugins. */
 export function proxyPageCsp(config: SandboxConfig): string {
 	return [
 		`frame-ancestors ${config.frameAncestors.join(" ")}`,
 		"object-src 'none'",
+	].join("; ");
+}
+
+/**
+ * The CSP of the frame page, which becomes the widget's document. Its
+ * ancestors are the proxy page on this host and the dashboard. The `sandbox`
+ * directive keeps the origin opaque even when something frames the page
+ * without a sandbox attribute. The header holds only what is the same for
+ * every widget: the per-widget policy (scripts, styles, network calls, forms)
+ * comes from the widget's declared domains, as a meta tag the proxy page
+ * writes first in the widget HTML.
+ */
+export function framePageCsp(input: {
+	config: SandboxConfig;
+	sandboxOrigin: string;
+}): string {
+	return [
+		`frame-ancestors ${input.sandboxOrigin} ${input.config.frameAncestors.join(" ")}`,
+		"object-src 'none'",
+		`sandbox ${INNER_FRAME_SANDBOX_TOKENS.join(" ")}`,
 	].join("; ");
 }
 
@@ -114,6 +135,20 @@ export function createRequestHandler(
 						"Content-Type": "text/html; charset=utf-8",
 						"Cache-Control": "no-store",
 						"Content-Security-Policy": proxyPageCsp(config),
+					},
+				});
+			case FRAME_PAGE_PATH:
+				return respond({
+					request,
+					status: 200,
+					body: FRAME_PAGE_HTML,
+					headers: {
+						"Content-Type": "text/html; charset=utf-8",
+						"Cache-Control": "no-store",
+						"Content-Security-Policy": framePageCsp({
+							config,
+							sandboxOrigin: url.origin,
+						}),
 					},
 				});
 			case "/":

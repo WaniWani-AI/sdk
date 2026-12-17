@@ -3,12 +3,13 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	createRequestHandler,
+	framePageCsp,
 	PROXY_PAGE_PATH,
 	parseFrameAncestors,
 	proxyPageCsp,
 	SECURITY_TXT_PATH,
 } from "./handler";
-import { PROXY_PAGE_HTML } from "./proxy-page";
+import { FRAME_PAGE_HTML, PROXY_PAGE_HTML } from "./proxy-page";
 
 const HOST = "https://sandbox.example.test";
 const DASHBOARDS = ["https://app.waniwani.ai", "https://eu.app.waniwani.ai"];
@@ -44,7 +45,7 @@ describe("the proxy page", () => {
 		expect(PROXY_PAGE_PATH).toBe("/proxy");
 	});
 
-	test("GET /proxy answers the proxy page as HTML", async () => {
+	test("GET /proxy answers the proxy page in text/html", async () => {
 		const response = get("/proxy");
 		expect(response.status).toBe(200);
 		expect(response.headers.get("content-type")).toStartWith("text/html");
@@ -96,6 +97,163 @@ describe("the proxy page", () => {
 		expect(response.status).toBe(200);
 		expectHostHeaders(response);
 		expect(await response.text()).toBe("");
+	});
+});
+
+describe("the frame page", () => {
+	test("GET /frame answers the frame page in text/html", async () => {
+		const response = get("/frame");
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toStartWith("text/html");
+		expect(await response.text()).toBe(FRAME_PAGE_HTML);
+	});
+
+	test("is never cached", () => {
+		const cacheControl = get("/frame").headers.get("cache-control") ?? "";
+		expect(cacheControl.split(/\s*,\s*/)).toContain("no-store");
+	});
+
+	test("carries the host headers and sets no cookie", () => {
+		expectHostHeaders(get("/frame"));
+	});
+
+	test("its CSP holds exactly frame-ancestors, object-src and sandbox", () => {
+		const directives = cspDirectives(
+			get("/frame").headers.get("content-security-policy"),
+		);
+		expect([...directives.keys()].sort()).toEqual([
+			"frame-ancestors",
+			"object-src",
+			"sandbox",
+		]);
+		expect(directives.get("object-src")).toEqual(["'none'"]);
+	});
+
+	test("its CSP sets nothing that would restrict the widget", () => {
+		const directives = cspDirectives(
+			get("/frame").headers.get("content-security-policy"),
+		);
+		for (const name of [
+			"default-src",
+			"script-src",
+			"script-src-elem",
+			"connect-src",
+			"img-src",
+			"style-src",
+		]) {
+			expect(directives.has(name)).toBe(false);
+		}
+	});
+
+	test("its CSP sandboxes the page with exactly allow-scripts and allow-forms", () => {
+		const directives = cspDirectives(
+			get("/frame").headers.get("content-security-policy"),
+		);
+		expect([...(directives.get("sandbox") ?? [])].sort()).toEqual([
+			"allow-forms",
+			"allow-scripts",
+		]);
+	});
+
+	test("may be framed by this host and the configured dashboards only", () => {
+		const directives = cspDirectives(
+			get("/frame").headers.get("content-security-policy"),
+		);
+		expect([...(directives.get("frame-ancestors") ?? [])].sort()).toEqual([
+			"https://dash.example.test",
+			"https://eu.dash.example.test",
+			HOST,
+		]);
+	});
+
+	test("takes this host's origin from the request, port included", () => {
+		const local = createRequestHandler({
+			frameAncestors: ["http://localhost:3000"],
+		});
+		const directives = cspDirectives(
+			local(new Request("http://127.0.0.1:3999/frame")).headers.get(
+				"content-security-policy",
+			),
+		);
+		expect([...(directives.get("frame-ancestors") ?? [])].sort()).toEqual([
+			"http://127.0.0.1:3999",
+			"http://localhost:3000",
+		]);
+	});
+
+	test("the proxy page CSP does not gain the frame page directives", () => {
+		const directives = cspDirectives(
+			get("/proxy").headers.get("content-security-policy"),
+		);
+		expect(directives.has("sandbox")).toBe(false);
+		expect([...(directives.get("frame-ancestors") ?? [])]).not.toContain(HOST);
+	});
+
+	test("a query string on /frame still serves the frame page", async () => {
+		const response = get("/frame?uri=ui%3A%2F%2Fx&_retry=1");
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe(FRAME_PAGE_HTML);
+		expect(response.headers.get("cache-control") ?? "").toContain("no-store");
+	});
+
+	test("HEAD /frame answers the headers without a body", async () => {
+		const response = get("/frame", { method: "HEAD" });
+		expect(response.status).toBe(200);
+		expectHostHeaders(response);
+		expect(response.headers.get("content-type")).toStartWith("text/html");
+		expect(response.headers.get("cache-control") ?? "").toContain("no-store");
+		expect(
+			cspDirectives(response.headers.get("content-security-policy")).has(
+				"sandbox",
+			),
+		).toBe(true);
+		expect(await response.text()).toBe("");
+	});
+
+	for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
+		test(`${method} /frame does not serve the frame page`, async () => {
+			const response = get("/frame", { method });
+			expect(response.status).toBeGreaterThanOrEqual(400);
+			expectHostHeaders(response);
+			expect(await response.text()).not.toContain("sandbox-frame-ready");
+		});
+	}
+});
+
+describe("framePageCsp", () => {
+	test("lists the sandbox origin, then exactly the given origins, in frame-ancestors", () => {
+		const directives = cspDirectives(
+			framePageCsp({
+				config: {
+					frameAncestors: ["https://a.example.test", "http://localhost:3000"],
+				},
+				sandboxOrigin: "https://sandbox.example.test",
+			}),
+		);
+		expect([...(directives.get("frame-ancestors") ?? [])].sort()).toEqual([
+			"http://localhost:3000",
+			"https://a.example.test",
+			"https://sandbox.example.test",
+		]);
+		expect([...(directives.get("sandbox") ?? [])].sort()).toEqual([
+			"allow-forms",
+			"allow-scripts",
+		]);
+		expect(directives.get("object-src")).toEqual(["'none'"]);
+	});
+
+	test("never allows every site to frame the page or same-origin in the sandbox", () => {
+		const directives = cspDirectives(
+			framePageCsp({
+				config: { frameAncestors: DASHBOARDS },
+				sandboxOrigin: HOST,
+			}),
+		);
+		const ancestors = directives.get("frame-ancestors") ?? [];
+		expect(ancestors).not.toContain("*");
+		expect(ancestors).not.toContain("https:");
+		expect(ancestors).not.toContain("'self'");
+		expect(directives.get("sandbox") ?? []).not.toContain("allow-same-origin");
 	});
 });
 
@@ -177,6 +335,15 @@ describe("every other path is 404", () => {
 		"/.well-known/security.txt/",
 		"/security.txt",
 		"/.well-known/SECURITY.TXT",
+		"/frame/",
+		"/Frame",
+		"/FRAME",
+		"/frame.html",
+		"/frame/x",
+		"//frame",
+		"/%66rame",
+		"/proxy/frame",
+		"/frames",
 	]) {
 		test(`GET ${path} is 404 with the host headers`, async () => {
 			const response = get(path);
@@ -184,6 +351,7 @@ describe("every other path is 404", () => {
 			expectHostHeaders(response);
 			const body = await response.text();
 			expect(body).not.toContain("sandbox-proxy-ready");
+			expect(body).not.toContain("sandbox-frame-ready");
 		});
 	}
 
@@ -274,6 +442,13 @@ describe("handleRequest with no MCP_SANDBOX_FRAME_ANCESTORS", () => {
 			expect([...(directives.get("frame-ancestors") ?? [])].sort()).toEqual(
 				[...DASHBOARDS].sort(),
 			);
+			const frame: Response = handleRequest(new Request(`${HOST}/frame`));
+			const frameDirectives = cspDirectives(
+				frame.headers.get("content-security-policy"),
+			);
+			expect(
+				[...(frameDirectives.get("frame-ancestors") ?? [])].sort(),
+			).toEqual([...DASHBOARDS, HOST].sort());
 		} finally {
 			if (saved !== undefined) {
 				process.env.MCP_SANDBOX_FRAME_ANCESTORS = saved;
@@ -301,4 +476,36 @@ describe("deployment config", () => {
 		const files = existsSync(output) ? readdirSync(output) : [];
 		expect(files).toEqual([]);
 	});
+});
+
+describe("relative imports in the deployed code", () => {
+	const root = join(import.meta.dir, "..");
+	const sources = ["api", "src"].flatMap((folder) =>
+		readdirSync(join(root, folder))
+			.filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+			.map((name) => join(folder, name)),
+	);
+
+	test("the deployed sources include the function and the handler", () => {
+		expect(sources).toContain(join("api", "index.ts"));
+		expect(sources).toContain(join("src", "handler.ts"));
+		expect(sources).toContain(join("src", "proxy-page.ts"));
+	});
+
+	for (const file of sources) {
+		test(`every relative import in ${file} ends in .js`, () => {
+			const text = readFileSync(join(root, file), "utf8");
+			const specifiers = [
+				...text.matchAll(/\bfrom\s+["']([^"']+)["']/g),
+				...text.matchAll(/\bimport\s*\(\s*["']([^"']+)["']/g),
+				...text.matchAll(/^\s*import\s+["']([^"']+)["']/gm),
+			].map((match) => match[1]);
+			const relative = specifiers.filter((specifier) =>
+				specifier.startsWith("."),
+			);
+			for (const specifier of relative) {
+				expect(specifier).toEndWith(".js");
+			}
+		});
+	}
 });

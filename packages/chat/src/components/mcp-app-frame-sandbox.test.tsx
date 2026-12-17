@@ -51,6 +51,7 @@ const {
 	SANDBOX_RESOURCE_READY_METHOD,
 	SANDBOXED_WIDGET_SANDBOX,
 	sandboxOriginOf,
+	widgetCspFromResourceJson,
 	widgetHtmlFromResourceJson,
 } = await import("./mcp-app-frame");
 const { MessageList } = await import("./message-list");
@@ -1147,5 +1148,271 @@ describe("ChatEmbed passes mcp.sandboxUrl and readOnly to the widget frame", () 
 		);
 		expect(tokens(iframe.getAttribute("sandbox"))).toEqual(DIRECT_TOKENS);
 		expect(resourceFetches).toHaveLength(0);
+	});
+});
+
+describe("widgetCspFromResourceJson", () => {
+	const DECLARED = {
+		connectDomains: ["https://api.example.test", "wss://live.example.test"],
+		resourceDomains: ["https://cdn.example.test"],
+		frameDomains: ["https://embed.example.test"],
+		baseUriDomains: ["https://base.example.test"],
+	};
+
+	test("reads the four lists from { uri, html, csp }", () => {
+		expect(
+			widgetCspFromResourceJson({ uri: URI, html: HTML, csp: DECLARED }),
+		).toEqual(DECLARED);
+	});
+
+	test("reads csp even when the body has no html", () => {
+		expect(widgetCspFromResourceJson({ csp: DECLARED })).toEqual(DECLARED);
+	});
+
+	test("keeps one list when only one is declared", () => {
+		expect(
+			widgetCspFromResourceJson({
+				uri: URI,
+				html: HTML,
+				csp: { connectDomains: ["https://api.example.test"] },
+			}),
+		).toEqual({ connectDomains: ["https://api.example.test"] });
+	});
+
+	test("an empty csp object is still a csp", () => {
+		expect(
+			widgetCspFromResourceJson({ uri: URI, html: HTML, csp: {} }),
+		).toEqual({});
+	});
+
+	test("keeps only the string entries of each list, in order", () => {
+		const result = widgetCspFromResourceJson({
+			uri: URI,
+			html: HTML,
+			csp: {
+				connectDomains: [
+					"https://a.example.test",
+					1,
+					null,
+					{ url: "https://x.example.test" },
+					["https://y.example.test"],
+					true,
+					"https://b.example.test",
+				],
+				resourceDomains: [undefined, "https://cdn.example.test"],
+				frameDomains: [42],
+				baseUriDomains: [],
+			},
+		});
+		expect(result).toEqual({
+			connectDomains: ["https://a.example.test", "https://b.example.test"],
+			resourceDomains: ["https://cdn.example.test"],
+			frameDomains: [],
+			baseUriDomains: [],
+		});
+	});
+
+	test("string entries pass as they are: the proxy page filters them", () => {
+		expect(
+			widgetCspFromResourceJson({
+				csp: { connectDomains: ["*", "'self'", " https://a.example.test "] },
+			}),
+		).toEqual({ connectDomains: ["*", "'self'", " https://a.example.test "] });
+	});
+
+	test("keys other than the four lists are dropped", () => {
+		const result = widgetCspFromResourceJson({
+			uri: URI,
+			html: HTML,
+			csp: {
+				connectDomains: ["https://api.example.test"],
+				scriptDomains: ["https://evil.example.test"],
+				"default-src": ["*"],
+				redirectDomains: ["https://r.example.test"],
+			},
+		});
+		expect(result).toEqual({ connectDomains: ["https://api.example.test"] });
+	});
+
+	for (const [label, list] of [
+		["a string", "https://api.example.test"],
+		["null", null],
+		["a number", 3],
+		["an object", { 0: "https://api.example.test", length: 1 }],
+	] satisfies Array<[string, unknown]>) {
+		test(`a list that is ${label} is not kept as a list`, () => {
+			const result = widgetCspFromResourceJson({
+				uri: URI,
+				html: HTML,
+				csp: {
+					connectDomains: list,
+					resourceDomains: ["https://cdn.example.test"],
+				},
+			});
+			const connect: unknown = result?.connectDomains;
+			expect(connect === undefined || Array.isArray(connect)).toBe(true);
+			expect(JSON.stringify(connect ?? [])).not.toContain("api.example.test");
+			expect(result?.resourceDomains).toEqual(["https://cdn.example.test"]);
+		});
+	}
+
+	const noCsp: ReadonlyArray<readonly [string, unknown]> = [
+		["null", null],
+		["undefined", undefined],
+		[
+			"a string",
+			JSON.stringify({ csp: { connectDomains: ["https://a.test"] } }),
+		],
+		["a number", 42],
+		["a body without csp", { uri: URI, html: HTML }],
+		["csp as null", { uri: URI, html: HTML, csp: null }],
+		["csp as undefined", { uri: URI, html: HTML, csp: undefined }],
+		["csp as a CSP string", { uri: URI, html: HTML, csp: "connect-src *" }],
+		["csp as a number", { uri: URI, html: HTML, csp: 1 }],
+		["csp as false", { uri: URI, html: HTML, csp: false }],
+		["csp as true", { uri: URI, html: HTML, csp: true }],
+	];
+	for (const [label, body] of noCsp) {
+		test(`gives no csp for ${label}`, () => {
+			expect(widgetCspFromResourceJson(body)).toBeUndefined();
+		});
+	}
+});
+
+describe("McpAppFrame with sandboxUrl: the widget csp", () => {
+	const DECLARED = {
+		connectDomains: ["https://api.example.test"],
+		resourceDomains: ["https://cdn.example.test"],
+	};
+
+	function paramsOf(posted: Posted[]): unknown {
+		const sent = resourceReadies(posted);
+		expect(sent).toHaveLength(1);
+		return sent[0].data.params;
+	}
+
+	test("fetch first, then proxy-ready: csp goes with html and sandbox", async () => {
+		const { posted, fromFrame } = await renderFrame({
+			sandboxUrl: SANDBOX_URL,
+		});
+		await answerResource(
+			0,
+			Response.json({ uri: URI, html: HTML, csp: DECLARED }),
+		);
+		await fromFrame(proxyReady());
+		const params = paramsOf(posted);
+		expect(field(params, "html")).toBe(HTML);
+		expect(tokens(String(field(params, "sandbox")))).toEqual([
+			"allow-forms",
+			"allow-scripts",
+		]);
+		expect(field(params, "csp")).toEqual(DECLARED);
+		expect(resourceReadies(posted)[0].targetOrigin).toBe(SANDBOX_ORIGIN);
+	});
+
+	test("proxy-ready first, then fetch: csp goes with html and sandbox", async () => {
+		const { posted, fromFrame } = await renderFrame({
+			sandboxUrl: SANDBOX_URL,
+		});
+		await fromFrame(proxyReady());
+		await answerResource(
+			0,
+			Response.json({ uri: URI, html: HTML, csp: DECLARED }),
+		);
+		const params = paramsOf(posted);
+		expect(field(params, "html")).toBe(HTML);
+		expect(field(params, "csp")).toEqual(DECLARED);
+	});
+
+	test("repeated proxy-ready announcements send the csp once", async () => {
+		const { posted, fromFrame } = await renderFrame({
+			sandboxUrl: SANDBOX_URL,
+		});
+		await fromFrame(proxyReady());
+		await answerResource(
+			0,
+			Response.json({ uri: URI, html: HTML, csp: DECLARED }),
+		);
+		await fromFrame(proxyReady());
+		await fromFrame(proxyReady());
+		expect(field(paramsOf(posted), "csp")).toEqual(DECLARED);
+	});
+
+	for (const [label, body] of [
+		["no csp", { uri: URI, html: HTML }],
+		["csp null", { uri: URI, html: HTML, csp: null }],
+		["a CSP string", { uri: URI, html: HTML, csp: "connect-src *" }],
+	] satisfies Array<[string, Record<string, unknown>]>) {
+		test(`an answer with ${label} posts html and sandbox without a csp key`, async () => {
+			const { posted, fromFrame } = await renderFrame({
+				sandboxUrl: SANDBOX_URL,
+			});
+			await answerResource(0, Response.json(body));
+			await fromFrame(proxyReady());
+			const params = paramsOf(posted);
+			expect(field(params, "html")).toBe(HTML);
+			expect(
+				typeof params === "object" && params !== null && "csp" in params,
+			).toBe(false);
+		});
+	}
+
+	test("the posted csp keeps only the four lists and their string entries", async () => {
+		const { posted, fromFrame } = await renderFrame({
+			sandboxUrl: SANDBOX_URL,
+		});
+		await answerResource(
+			0,
+			Response.json({
+				uri: URI,
+				html: HTML,
+				csp: {
+					connectDomains: ["https://api.example.test", 7, null],
+					scriptDomains: ["https://evil.example.test"],
+				},
+			}),
+		);
+		await fromFrame(proxyReady());
+		expect(field(paramsOf(posted), "csp")).toEqual({
+			connectDomains: ["https://api.example.test"],
+		});
+	});
+
+	test("a csp without html sends nothing", async () => {
+		const { posted, fromFrame } = await renderFrame({
+			sandboxUrl: SANDBOX_URL,
+		});
+		await answerResource(0, Response.json({ uri: URI, csp: DECLARED }));
+		await fromFrame(proxyReady());
+		expect(resourceReadies(posted)).toHaveLength(0);
+		expect(JSON.stringify(posted)).not.toContain("api.example.test");
+	});
+
+	test("a new resourceUri never gets the old widget's csp", async () => {
+		await renderFrame({ sandboxUrl: SANDBOX_URL });
+		const NEXT_URI = "ui://acme/next.html";
+		await act(async () => {
+			root.render(
+				createElement(McpAppFrame, {
+					...BASE_PROPS,
+					sandboxUrl: SANDBOX_URL,
+					resourceUri: NEXT_URI,
+				}),
+			);
+		});
+		const second = attachView(frame());
+		await send(second.view, SANDBOX_ORIGIN, proxyReady());
+		await answerResource(
+			0,
+			Response.json({ uri: URI, html: HTML, csp: DECLARED }),
+		);
+		await answerResource(
+			1,
+			Response.json({ uri: NEXT_URI, html: "<p>next</p>" }),
+		);
+		const params = paramsOf(second.posted);
+		expect(field(params, "html")).toBe("<p>next</p>");
+		expect(field(params, "csp")).toBeUndefined();
+		expect(JSON.stringify(second.posted)).not.toContain("api.example.test");
 	});
 });

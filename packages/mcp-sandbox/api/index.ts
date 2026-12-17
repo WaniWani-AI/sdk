@@ -1,3 +1,3 @@
-import { handleRequest } from "../src/handler";
+import { handleRequest } from "../src/handler.js";
 
 export default { fetch: handleRequest };
