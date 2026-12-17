@@ -108,7 +108,7 @@ function bootProxyPage() {
 			(p) =>
 				typeof p.data === "object" &&
 				p.data !== null &&
-				(p.data as { method?: unknown }).method === READY,
+				Reflect.get(p.data, "method") === READY,
 		);
 
 	return {
@@ -234,13 +234,14 @@ describe("proxy page: writing the widget", () => {
 		});
 	}
 
-	for (const [label, sandbox] of [
+	const oddSandboxes: ReadonlyArray<readonly [string, unknown]> = [
 		["absent", undefined],
 		["null", null],
 		["an array", ["allow-scripts", "allow-same-origin"]],
 		["a number", 7],
 		["empty", ""],
-	] as const) {
+	];
+	for (const [label, sandbox] of oddSandboxes) {
 		test(`the inner frame never gets allow-same-origin when sandbox is ${label}`, () => {
 			const page = bootProxyPage();
 			const params: Record<string, unknown> = { html: "<p>w</p>" };

@@ -7,7 +7,6 @@ export const SECURITY_POLICY_URL = "https://app.waniwani.ai/security";
  * on each request, so the file never goes stale.
  */
 const SECURITY_TXT_LIFETIME_DAYS = 180;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The plain page at `/`: what this host is, for a customer IT reviewer who finds it in a log. */
 export const OWNERSHIP_PAGE_HTML = `<!DOCTYPE html>
@@ -29,9 +28,8 @@ export const OWNERSHIP_PAGE_HTML = `<!DOCTYPE html>
 
 /** The RFC 9116 `security.txt` for this host. */
 export function securityTxt(input: { origin: string; now: Date }): string {
-	const expires = new Date(
-		input.now.getTime() + SECURITY_TXT_LIFETIME_DAYS * DAY_MS,
-	);
+	const expires = new Date(input.now.getTime());
+	expires.setUTCDate(expires.getUTCDate() + SECURITY_TXT_LIFETIME_DAYS);
 	return [
 		`Contact: ${SECURITY_CONTACT}`,
 		`Expires: ${expires.toISOString()}`,

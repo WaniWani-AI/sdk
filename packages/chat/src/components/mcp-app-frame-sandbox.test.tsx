@@ -7,7 +7,7 @@ const win = new Window({
 	url: "https://dash.example.test/conversations/c1",
 	settings: { disableIframePageLoading: true },
 });
-for (const key of [
+const DOM_GLOBALS: ReadonlyArray<string> = [
 	"document",
 	"navigator",
 	"HTMLElement",
@@ -32,16 +32,13 @@ for (const key of [
 	"requestAnimationFrame",
 	"cancelAnimationFrame",
 	"getComputedStyle",
-] as const) {
-	// biome-ignore lint/suspicious/noExplicitAny: test setup
-	(globalThis as any)[key] = (win as any)[key];
+];
+for (const key of DOM_GLOBALS) {
+	Reflect.set(globalThis, key, Reflect.get(win, key));
 }
-// biome-ignore lint/suspicious/noExplicitAny: test setup
-(globalThis as any).window = win;
-// biome-ignore lint/suspicious/noExplicitAny: test setup
-(win as any).SyntaxError = SyntaxError;
-// biome-ignore lint/suspicious/noExplicitAny: test setup
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+Reflect.set(globalThis, "window", win);
+Reflect.set(win, "SyntaxError", SyntaxError);
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -93,16 +90,19 @@ let container: HTMLElement;
 beforeEach(() => {
 	resourceFetches = [];
 	otherFetches = [];
-	globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-		const url = typeof input === "string" ? input : String(input);
-		if (url.includes("uri=")) {
-			return new Promise<Response>((resolve, reject) => {
-				resourceFetches.push({ url, init, resolve, reject });
-			});
-		}
-		otherFetches.push(url);
-		return Promise.resolve(Response.json({ tools: [] }));
-	}) as typeof fetch;
+	globalThis.fetch = Object.assign(
+		async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+			const url = typeof input === "string" ? input : String(input);
+			if (url.includes("uri=")) {
+				return new Promise<Response>((resolve, reject) => {
+					resourceFetches.push({ url, init, resolve, reject });
+				});
+			}
+			otherFetches.push(url);
+			return Response.json({ tools: [] });
+		},
+		{ preconnect: () => {} },
+	);
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -135,6 +135,13 @@ function toolResult() {
 	}) => ({
 		content: [{ type: "text", text: "done" }],
 	});
+}
+
+/** Reads `key` from a value posted across the frame boundary, whatever its shape. */
+function field(value: unknown, key: string): unknown {
+	return typeof value === "object" && value !== null
+		? Reflect.get(value, key)
+		: undefined;
 }
 
 function tokens(value: string | null | undefined): string[] {
@@ -178,14 +185,9 @@ async function send(
 	data: Record<string, unknown>,
 ) {
 	await act(async () => {
-		win.dispatchEvent(
-			new win.MessageEvent("message", {
-				data,
-				origin,
-				// biome-ignore lint/suspicious/noExplicitAny: fake message source
-				source: source as any,
-			}),
-		);
+		const event = new win.MessageEvent("message", { data, origin });
+		Object.defineProperty(event, "source", { value: source });
+		win.dispatchEvent(event);
 	});
 }
 
@@ -267,7 +269,7 @@ describe("sandbox helpers", () => {
 		expect(READ_ONLY_ERROR.message.length).toBeGreaterThan(0);
 	});
 
-	for (const [url, origin] of [
+	const originCases: ReadonlyArray<readonly [string, string]> = [
 		[SANDBOX_URL, SANDBOX_ORIGIN],
 		[
 			"https://sandbox.example.test:8443/proxy?v=2#x",
@@ -276,7 +278,8 @@ describe("sandbox helpers", () => {
 		["http://127.0.0.1:3999/proxy", "http://127.0.0.1:3999"],
 		["https://SANDBOX.Example.TEST/proxy", SANDBOX_ORIGIN],
 		["https://sandbox.example.test:443/proxy", SANDBOX_ORIGIN],
-	] as const) {
+	];
+	for (const [url, origin] of originCases) {
 		test(`sandboxOriginOf(${url}) is ${origin}`, () => {
 			expect(sandboxOriginOf(url)).toBe(origin);
 		});
@@ -293,7 +296,7 @@ describe("sandbox helpers", () => {
 		).toBe(HTML);
 	});
 
-	for (const [label, body] of [
+	const notHtmlBodies: ReadonlyArray<readonly [string, unknown]> = [
 		["null", null],
 		["undefined", undefined],
 		["a string", HTML],
@@ -305,7 +308,8 @@ describe("sandbox helpers", () => {
 		["html as null", { uri: URI, html: null }],
 		["html as an object", { uri: URI, html: { text: HTML } }],
 		["html as an array", { uri: URI, html: [HTML] }],
-	] as const) {
+	];
+	for (const [label, body] of notHtmlBodies) {
 		test(`widgetHtmlFromResourceJson gives no HTML for ${label}`, () => {
 			expect(widgetHtmlFromResourceJson(body)).toBeUndefined();
 		});
@@ -389,9 +393,9 @@ describe("McpAppFrame with sandboxUrl: the handshake", () => {
 		const sent = resourceReadies(posted);
 		expect(sent).toHaveLength(1);
 		expect(sent[0].targetOrigin).toBe(SANDBOX_ORIGIN);
-		const params = sent[0].data.params as { html?: unknown; sandbox?: unknown };
-		expect(params.html).toBe(HTML);
-		expect(tokens(String(params.sandbox))).toEqual([
+		const params = sent[0].data.params;
+		expect(field(params, "html")).toBe(HTML);
+		expect(tokens(String(field(params, "sandbox")))).toEqual([
 			"allow-forms",
 			"allow-scripts",
 		]);
@@ -409,7 +413,7 @@ describe("McpAppFrame with sandboxUrl: the handshake", () => {
 		const sent = resourceReadies(posted);
 		expect(sent).toHaveLength(1);
 		expect(sent[0].targetOrigin).toBe(SANDBOX_ORIGIN);
-		expect((sent[0].data.params as { html?: unknown }).html).toBe(HTML);
+		expect(field(sent[0].data.params, "html")).toBe(HTML);
 	});
 
 	test("repeated proxy-ready announcements send the HTML once", async () => {
@@ -497,14 +501,15 @@ describe("McpAppFrame with sandboxUrl: the handshake", () => {
 		expect(resourceReadies(posted)).toHaveLength(0);
 	});
 
-	for (const [label, body] of [
+	const badJsonAnswers: ReadonlyArray<readonly [string, unknown]> = [
 		["html as a number", { uri: URI, html: 5 }],
 		["html as null", { uri: URI, html: null }],
 		["no html", { uri: URI }],
 		["an array", [HTML]],
 		["a JSON string", HTML],
 		["JSON null", null],
-	] as const) {
+	];
+	for (const [label, body] of badJsonAnswers) {
 		test(`a JSON answer with ${label} sends no HTML`, async () => {
 			const { posted, fromFrame } = await renderFrame({
 				sandboxUrl: SANDBOX_URL,
@@ -570,7 +575,7 @@ describe("McpAppFrame with sandboxUrl: the handshake", () => {
 		await answerResource(1, Response.json({ uri: NEXT_URI, html: NEXT_HTML }));
 		const sent = resourceReadies(second.posted);
 		expect(sent).toHaveLength(1);
-		expect((sent[0].data.params as { html?: unknown }).html).toBe(NEXT_HTML);
+		expect(field(sent[0].data.params, "html")).toBe(NEXT_HTML);
 		expect(JSON.stringify(second.posted)).not.toContain("card widget");
 	});
 
@@ -759,7 +764,8 @@ describe("McpAppFrame with sandboxUrl: origins", () => {
 });
 
 describe("McpAppFrame readOnly", () => {
-	for (const mode of ["sandboxed", "direct"] as const) {
+	const modes: ReadonlyArray<"sandboxed" | "direct"> = ["sandboxed", "direct"];
+	for (const mode of modes) {
 		async function mount(props: Partial<McpAppFrameProps>) {
 			if (mode === "sandboxed") {
 				return sandboxedAndLoaded(props);
@@ -794,12 +800,9 @@ describe("McpAppFrame readOnly", () => {
 			expect(replies).toHaveLength(1);
 			expect(replies[0].data.jsonrpc).toBe("2.0");
 			expect(replies[0].data).not.toHaveProperty("result");
-			const error = replies[0].data.error as {
-				code?: unknown;
-				message?: unknown;
-			};
-			expect(typeof error.code).toBe("number");
-			expect(typeof error.message).toBe("string");
+			const error = replies[0].data.error;
+			expect(typeof field(error, "code")).toBe("number");
+			expect(typeof field(error, "message")).toBe("string");
 			expect(onCallTool.calls).toHaveLength(0);
 			expect(onFollowUp.calls).toHaveLength(0);
 		});
