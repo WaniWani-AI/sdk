@@ -2,12 +2,13 @@
 
 SDK for [app.waniwani.ai](https://app.waniwani.ai) — open-source flow engine plus optional hosted tier for tracking, KB, and chat.
 
-The repo is a bun workspace with four published packages, one private package and one example app:
+The repo is a bun workspace with four published packages, two private packages and one example app:
 
 - `packages/sdk` → `@waniwani/sdk`: flows, KV stores, tracking, KB, documents, `withWaniwani`, `useWaniwani`.
 - `packages/chat` → `@waniwani/chat`: the chat widget, React components and `embed.js` in one package.
 - `packages/kit` → `@waniwani/kit`: the `waniwani` CLI and the shared server runtime that build an MCP app from a folder of tools, widgets and flows. It has `@waniwani/sdk` as a peer and compiles against the workspace SDK. Its own conventions are in `packages/kit/CLAUDE.md`.
 - `packages/cli` → `@waniwani/cli`: the platform commands (`login`, `logout`, `switch`, `connect`, and a `dev` that runs any MCP server behind the agent's tunnel and opens the hosted playground), for servers that are not kit apps. Its only dependencies are `@clack/prompts` and `dotenv`; keep it small. The kit depends on it: both packages install a `waniwani` binary, the kit hands the platform commands to `runPlatform`, and the cli hands the kit's commands (and `dev` in a kit app) to the kit the app installed (`packages/cli/src/kit.ts`). It follows the kit's code style and Biome override.
+- `packages/mcp-sandbox` → `@waniwani/mcp-sandbox`, private and never published: the sandbox host for MCP App widgets (`sandbox.waniwani.tools`), deployed as its own Vercel project. The chat's opt-in `mcp.sandboxUrl` points at its proxy page. Its `README.md` explains the two frames.
 - `packages/core` → `@waniwani/core`, private and never published: the wire contract both sides share (`shared/*`, the WebMCP bridge and types, the tracking client and types, the document and KB types). tsup inlines it into both packages, code and `.d.ts`. `packages/chat` imports nothing outside itself except `@waniwani/core`; keep it that way.
 - `packages/kit/examples/oney`: a private example app built with the kit. The kit's template contract generates, serves and ejects it.
 
@@ -84,6 +85,7 @@ packages/
 │   ├── scripts/              # Post-build: inline CSS into embed.js, check the browser bundle
 │   └── .storybook/
 ├── core/                     # @waniwani/core (private): shared/, webmcp/, tracking/, documents/, kb/types
+├── mcp-sandbox/              # @waniwani/mcp-sandbox (private): the sandbox host Vercel project
 ├── cli/                      # @waniwani/cli: platform commands, and the library the kit imports (src/lib.ts)
 └── kit/                      # @waniwani/kit: the `waniwani` CLI (cli/) and server runtime (src/)
     ├── templates/starter/    # The app `waniwani init` copies out

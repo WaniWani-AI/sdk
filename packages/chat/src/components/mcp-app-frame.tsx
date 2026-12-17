@@ -26,6 +26,54 @@ const SIZE_REPORT_TIMEOUT_MS = 2000;
 
 const OPENABLE_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 
+/** The sandbox of the widget frame when the chat has no `sandboxUrl`. */
+const DIRECT_FRAME_SANDBOX =
+	"allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox";
+/**
+ * The sandbox of the outer frame when the chat has a `sandboxUrl`. That frame
+ * is the proxy page on its own origin; it needs `allow-same-origin` to run as
+ * that origin, never as the host's.
+ */
+const SANDBOX_PROXY_FRAME_SANDBOX =
+	"allow-scripts allow-same-origin allow-forms";
+/**
+ * The sandbox the proxy page gives the inner frame that holds the widget.
+ * Without `allow-same-origin` the widget has an opaque origin: no cookie, no
+ * storage, no access to the proxy page or the host.
+ */
+export const SANDBOXED_WIDGET_SANDBOX = "allow-scripts allow-forms";
+export const SANDBOX_PROXY_READY_METHOD =
+	"ui/notifications/sandbox-proxy-ready";
+export const SANDBOX_RESOURCE_READY_METHOD =
+	"ui/notifications/sandbox-resource-ready";
+
+/** The JSON-RPC error a read-only chat answers to `tools/call` and `ui/message`. */
+export const READ_ONLY_ERROR = {
+	code: -32601,
+	message: "This conversation is read-only",
+};
+
+/**
+ * The origin the host talks to when the widget sits behind a sandbox proxy
+ * page. Messages to the frame are sent only to that origin, and messages from
+ * the frame are accepted only from it.
+ */
+export function sandboxOriginOf(sandboxUrl: string): string {
+	return new URL(sandboxUrl).origin;
+}
+
+/**
+ * Reads the widget HTML from the JSON answer of a resource endpoint
+ * (`{ uri, html }`), the shape it returns for a sandboxed frame.
+ */
+export function widgetHtmlFromResourceJson(body: unknown): string | undefined {
+	if (!body || typeof body !== "object" || !("html" in body)) {
+		return undefined;
+	}
+	const html = body.html;
+	return typeof html === "string" && html.length > 0 ? html : undefined;
+}
+
 /**
  * Whether a widget's `ui/open-link` URL may be opened. The widget's content
  * comes from the MCP server, so a `javascript:` or `data:` URL never reaches
@@ -137,6 +185,19 @@ export interface McpAppFrameProps {
 	 * lookup) vs. plain (result text auto-injected).
 	 */
 	toolDefinitions?: ToolDefinitionsMap;
+	/**
+	 * URL of a sandbox proxy page on another origin. When set, the frame loads
+	 * that page instead of the resource, the host fetches the resource as JSON
+	 * (`{ uri, html }`) and hands the HTML to the proxy page, which renders it
+	 * in an inner frame with an opaque origin. When unset, the frame loads the
+	 * resource URL directly, as before.
+	 */
+	sandboxUrl?: string;
+	/**
+	 * When true, the widget's `tools/call` and `ui/message` requests are
+	 * refused with {@link READ_ONLY_ERROR}. Links still open.
+	 */
+	readOnly?: boolean;
 }
 
 export function McpAppFrame({
@@ -154,7 +215,10 @@ export function McpAppFrame({
 	onDisplayModeChange,
 	isFullscreen = false,
 	toolDefinitions,
+	sandboxUrl: sandboxUrlProp,
+	readOnly = false,
 }: McpAppFrameProps) {
+	const sandboxUrl = sandboxUrlProp || undefined;
 	const iframeRef = useRef<HTMLIFrameElement>(null);
 	const toolInputRef = useRef(toolInput);
 	const toolResultRef = useRef(toolResult);
@@ -171,6 +235,7 @@ export function McpAppFrame({
 	const onDisplayModeChangeRef = useRef(onDisplayModeChange);
 	const chatSessionIdRef = useRef(chatSessionId);
 	const toolDefinitionsRef = useRef(toolDefinitions);
+	const readOnlyRef = useRef(readOnly);
 
 	toolInputRef.current = toolInput;
 	toolResultRef.current = toolResult;
@@ -180,6 +245,7 @@ export function McpAppFrame({
 	onDisplayModeChangeRef.current = onDisplayModeChange;
 	chatSessionIdRef.current = chatSessionId;
 	toolDefinitionsRef.current = toolDefinitions;
+	readOnlyRef.current = readOnly;
 
 	const clampHeight = useCallback(
 		(h: number) => {
@@ -205,6 +271,12 @@ export function McpAppFrame({
 		const separator = resourceEndpoint.includes("?") ? "&" : "?";
 		return `${resourceEndpoint}${separator}uri=${encodeURIComponent(resourceUri)}`;
 	}, [resourceEndpoint, resourceUri]);
+
+	const sandboxOrigin = useMemo(
+		() => (sandboxUrl ? sandboxOriginOf(sandboxUrl) : undefined),
+		[sandboxUrl],
+	);
+	const targetOrigin = sandboxOrigin ?? "*";
 
 	const timingSink = useWidgetTimingSink();
 	const timingRef = useRef<WidgetTimer | null>(null);
@@ -267,9 +339,9 @@ export function McpAppFrame({
 					theme: isDark ? "dark" : "light",
 				},
 			},
-			"*",
+			targetOrigin,
 		);
-	}, [isDark]);
+	}, [isDark, targetOrigin]);
 
 	// Synchronous postMessage protocol handler — no async imports, no timing issues.
 	// Handles the MCP UI protocol (ui/initialize, notifications, etc.) directly.
@@ -287,9 +359,11 @@ export function McpAppFrame({
 			timer: ReturnType<typeof setTimeout>;
 		} | null = null;
 
-		// Retry: reload iframe if handshake doesn't arrive in time
+		// Retry: reload iframe if handshake doesn't arrive in time. A sandboxed
+		// frame is never reloaded: its URL must stay the bare proxy page URL, and
+		// the proxy page announces itself until the host answers.
 		const handshakeTimer = setTimeout(() => {
-			if (disposed || handshakeReceived) {
+			if (disposed || handshakeReceived || sandboxOrigin) {
 				return;
 			}
 			if (retryCountRef.current >= MAX_RETRIES) {
@@ -303,14 +377,61 @@ export function McpAppFrame({
 		}, HANDSHAKE_TIMEOUT_MS);
 
 		const postToIframe = (msg: Record<string, unknown>) => {
-			iframe.contentWindow?.postMessage(msg, "*");
+			iframe.contentWindow?.postMessage(msg, targetOrigin);
 		};
+
+		// Sandboxed frame: the widget HTML goes to the proxy page once both the
+		// fetched HTML and the proxy page's ready announcement are here, in
+		// whichever order they arrive.
+		const resourceFetch = new AbortController();
+		let widgetHtml: string | null = null;
+		let proxyReady = false;
+		let resourceSent = false;
+		const sendResourceToProxy = () => {
+			if (resourceSent || !proxyReady || widgetHtml === null) {
+				return;
+			}
+			resourceSent = true;
+			postToIframe({
+				jsonrpc: "2.0",
+				method: SANDBOX_RESOURCE_READY_METHOD,
+				params: { html: widgetHtml, sandbox: SANDBOXED_WIDGET_SANDBOX },
+			});
+		};
+		if (sandboxOrigin) {
+			fetch(iframeSrc, {
+				credentials: "same-origin",
+				headers: { Accept: "application/json" },
+				signal: resourceFetch.signal,
+			})
+				.then((response) => (response.ok ? response.json() : undefined))
+				.then((body: unknown) => {
+					if (disposed) {
+						return;
+					}
+					const html = widgetHtmlFromResourceJson(body);
+					if (html === undefined) {
+						timingRef.current?.report("error", retryCountRef.current);
+						return;
+					}
+					widgetHtml = html;
+					sendResourceToProxy();
+				})
+				.catch(() => {
+					if (!disposed) {
+						timingRef.current?.report("error", retryCountRef.current);
+					}
+				});
+		}
 
 		const handleMessage = (event: MessageEvent) => {
 			if (disposed) {
 				return;
 			}
 			if (event.source !== iframe.contentWindow) {
+				return;
+			}
+			if (sandboxOrigin && event.origin !== sandboxOrigin) {
 				return;
 			}
 
@@ -322,6 +443,15 @@ export function McpAppFrame({
 
 			const method: string | undefined = data.method;
 			const id: number | string | undefined = data.id;
+
+			// The sandbox proxy page is loaded and waits for the widget HTML.
+			if (method === SANDBOX_PROXY_READY_METHOD) {
+				if (sandboxOrigin) {
+					proxyReady = true;
+					sendResourceToProxy();
+				}
+				return;
+			}
 
 			// ui/initialize — widget requests handshake
 			if (method === "ui/initialize" && id != null) {
@@ -506,6 +636,10 @@ export function McpAppFrame({
 
 			// ui/message — widget sends a chat message
 			if (method === "ui/message" && id != null) {
+				if (readOnlyRef.current) {
+					postToIframe({ jsonrpc: "2.0", id, error: READ_ONLY_ERROR });
+					return;
+				}
 				if (onFollowUpRef.current && data.params) {
 					let params = data.params;
 					const modelContext = pendingModelContext;
@@ -547,6 +681,10 @@ export function McpAppFrame({
 
 			// tools/call — widget calls a server tool (MCP Apps standard)
 			if (method === "tools/call" && id != null) {
+				if (readOnlyRef.current) {
+					postToIframe({ jsonrpc: "2.0", id, error: READ_ONLY_ERROR });
+					return;
+				}
 				const handler = onCallToolRef.current;
 				if (!handler) {
 					postToIframe({
@@ -654,20 +792,23 @@ export function McpAppFrame({
 
 		return () => {
 			disposed = true;
+			resourceFetch.abort();
 			clearTimeout(handshakeTimer);
 			if (pendingToolResult) {
 				clearTimeout(pendingToolResult.timer);
 			}
 			window.removeEventListener("message", handleMessage);
 		};
-	}, [autoHeight, clampHeight]);
+	}, [autoHeight, clampHeight, iframeSrc, sandboxOrigin, targetOrigin]);
 
 	return (
 		<iframe
+			key={sandboxUrl ? `${sandboxUrl} ${iframeSrc}` : undefined}
 			ref={iframeRef}
-			src={iframeSrc}
+			src={sandboxUrl ?? iframeSrc}
 			onLoad={() => timingRef.current?.mark("iframeLoad")}
-			sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+			sandbox={sandboxUrl ? SANDBOX_PROXY_FRAME_SANDBOX : DIRECT_FRAME_SANDBOX}
+			referrerPolicy={sandboxUrl ? "no-referrer" : undefined}
 			className={cn(
 				!isFullscreen && "ww:rounded-md ww:border ww:border-border",
 				className,

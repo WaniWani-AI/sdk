@@ -379,6 +379,17 @@ export interface ChatEmbedMcpConfig {
 	/** Endpoint that serves MCP app resources (HTML widgets). Called as `GET ${resourceEndpoint}?uri=...`. */
 	resourceEndpoint: string;
 	/**
+	 * URL of a sandbox proxy page on an origin of its own (opt-in). When set,
+	 * each widget frame loads this page instead of the resource URL. The chat
+	 * then fetches `GET ${resourceEndpoint}?uri=...` itself, with the page's
+	 * cookies, and expects JSON `{ uri, html }`. It hands the HTML to the proxy
+	 * page in the browser, which renders it in an inner frame sandboxed with
+	 * `allow-scripts allow-forms` (an opaque origin). The proxy page gets no
+	 * query string and no referrer. Without `sandboxUrl`, frames load the
+	 * resource URL directly, as before.
+	 */
+	sandboxUrl?: string;
+	/**
 	 * Handler for MCP tool calls triggered by widgets via `callServerTool`.
 	 * If not provided, widget-initiated tool calls will be ignored.
 	 */
@@ -438,7 +449,12 @@ export interface ChatEmbedProps
 	className?: string;
 	/** MCP Apps configuration. Only needed if your backend serves widget resources. */
 	mcp?: ChatEmbedMcpConfig;
-	/** Hide the input bar at the bottom, making the chat read-only. */
+	/**
+	 * Hide the input bar at the bottom, making the chat read-only. MCP App
+	 * widgets in a read-only chat cannot call tools or send messages: their
+	 * `tools/call` and `ui/message` requests get a JSON-RPC error. Links they
+	 * open still open.
+	 */
 	readOnly?: boolean;
 	/**
 	 * Sticky header title. When set (or when `enableThreadHistory` is true, or
