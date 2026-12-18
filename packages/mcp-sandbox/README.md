@@ -88,7 +88,7 @@ Point the dashboard at `http://127.0.0.1:3999/proxy` (`NEXT_PUBLIC_MCP_SANDBOX_U
 
 One Vercel project, `mcp-sandbox`, on the `waniwani` team:
 
-- Root directory `packages/mcp-sandbox`, no framework. The build only creates an empty `public` folder, so Vercel serves no static file and every path reaches the function. `vercel.json` pins the function to `fra1` and sends every path to `api/index.ts`.
+- Root directory `packages/mcp-sandbox`, no framework, no build step. `vercel.json` pins the function to `fra1` and sends every path to `api/index.ts` with one entry in `routes`. Vercel reads `routes` before its static files, so no path reaches a static file, even though a git deploy publishes the package folder as one. `rewrites` would not work here: Vercel reads them after the static files.
 - Domain `sandbox.waniwani.tools` (the `*.waniwani.tools` wildcard already points at Vercel).
 - `MCP_SANDBOX_FRAME_ANCESTORS` only if the default origins are not right.
 

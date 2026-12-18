@@ -1,9 +1,7 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
 	"framework": null,
-	"buildCommand": "mkdir -p public",
 	"installCommand": "",
-	"outputDirectory": "public",
 	"regions": ["fra1"],
-	"rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+	"routes": [{ "src": "/(.*)", "dest": "/api/index" }]
 }

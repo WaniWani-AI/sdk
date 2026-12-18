@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	createRequestHandler,
@@ -580,16 +580,11 @@ describe("deployment config", () => {
 		expect(vercel.regions).toEqual(["fra1"]);
 	});
 
-	test("every path goes to the function", () => {
-		expect(vercel.rewrites).toEqual([
-			{ source: "/(.*)", destination: "/api/index" },
-		]);
-	});
-
-	test("the static output folder serves no file, so no path skips the function", () => {
-		const output = join(root, vercel.outputDirectory ?? "public");
-		const files = existsSync(output) ? readdirSync(output) : [];
-		expect(files).toEqual([]);
+	// Vercel reads `routes` before its static files and `rewrites` after them.
+	// A git deploy always has static files, so only a route keeps them unreachable.
+	test("every path goes to the function before any static file", () => {
+		expect(vercel.routes).toEqual([{ src: "/(.*)", dest: "/api/index" }]);
+		expect(vercel.rewrites).toBe(undefined);
 	});
 });
 
