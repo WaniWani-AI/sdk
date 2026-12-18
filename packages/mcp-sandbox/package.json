@@ -1,0 +1,15 @@
+{
+	"name": "@waniwani/mcp-sandbox",
+	"version": "0.0.0",
+	"private": true,
+	"description": "The sandbox host for MCP App widgets (sandbox.waniwani.tools). A Vercel project; never published.",
+	"type": "module",
+	"scripts": {
+		"dev": "bun src/dev-server.ts",
+		"test": "bun test",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"happy-dom": "^20.7.0"
+	}
+}
