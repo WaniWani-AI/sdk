@@ -16,7 +16,7 @@
     },
     "packages/chat": {
       "name": "@waniwani/chat",
-      "version": "1.10.1",
+      "version": "1.11.0",
       "devDependencies": {
         "@ai-sdk/react": "^4.0.169",
         "@modelcontextprotocol/sdk": "^1.30.0",
@@ -120,7 +120,7 @@
       "name": "oney",
       "dependencies": {
         "@waniwani/kit": "workspace:*",
-        "@waniwani/sdk": "^1.1.0",
+        "@waniwani/sdk": "^1.1.1",
         "react": "^19.2.4",
         "react-dom": "^19.2.4",
         "zod": "^4.3.6",
@@ -135,7 +135,7 @@
     },
     "packages/sdk": {
       "name": "@waniwani/sdk",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "devDependencies": {
         "@ai-sdk/mcp": "^1.0.0",
         "@modelcontextprotocol/sdk": "^1.30.0",
