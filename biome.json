@@ -4,6 +4,7 @@
 		"includes": [
 			"packages/*/src/**",
 			"packages/*/scripts/**",
+			"packages/mcp-sandbox/api/**",
 			"packages/sdk/evals/**",
 			"packages/kit/cli/**",
 			"packages/kit/templates/**",

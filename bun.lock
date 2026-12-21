@@ -126,6 +126,13 @@
         "zod": "^4.3.6",
       },
     },
+    "packages/mcp-sandbox": {
+      "name": "@waniwani/mcp-sandbox",
+      "version": "0.0.0",
+      "devDependencies": {
+        "happy-dom": "^20.7.0",
+      },
+    },
     "packages/sdk": {
       "name": "@waniwani/sdk",
       "version": "1.1.0",
@@ -707,6 +714,8 @@
     "@waniwani/core": ["@waniwani/core@workspace:packages/core"],
 
     "@waniwani/kit": ["@waniwani/kit@workspace:packages/kit"],
+
+    "@waniwani/mcp-sandbox": ["@waniwani/mcp-sandbox@workspace:packages/mcp-sandbox"],
 
     "@waniwani/sdk": ["@waniwani/sdk@workspace:packages/sdk"],
 

@@ -379,6 +379,25 @@ export interface ChatEmbedMcpConfig {
 	/** Endpoint that serves MCP app resources (HTML widgets). Called as `GET ${resourceEndpoint}?uri=...`. */
 	resourceEndpoint: string;
 	/**
+	 * URL of a sandbox proxy page on an origin of its own (opt-in). When set,
+	 * each widget frame loads this page instead of the resource URL. The chat
+	 * then fetches `GET ${resourceEndpoint}?uri=...` itself with
+	 * `credentials: "same-origin"` (the page's cookies go with it only when the
+	 * endpoint is on the page's origin), and expects JSON `{ uri, html, csp? }`,
+	 * where `csp` is the widget's declared domains (`_meta.ui.csp` of the
+	 * resource, MCP Apps shape). It hands both to the proxy page in the
+	 * browser, which renders the widget in an inner frame sandboxed with
+	 * `allow-scripts allow-forms` (an opaque origin), under a CSP built from
+	 * those domains: the widget's requests and loaded resources reach only
+	 * them. A form post or a navigation does not leave the widget frame, even
+	 * to a declared domain: the user sees an error page in the frame (or the
+	 * widget stays as it was), and no data leaves.
+	 * The frame loads `sandboxUrl` as you give it, with no referrer:
+	 * the chat adds no query string, and keeps one that you put in the URL.
+	 * Without `sandboxUrl`, frames load the resource URL directly, as before.
+	 */
+	sandboxUrl?: string;
+	/**
 	 * Handler for MCP tool calls triggered by widgets via `callServerTool`.
 	 * If not provided, widget-initiated tool calls will be ignored.
 	 */
@@ -438,7 +457,15 @@ export interface ChatEmbedProps
 	className?: string;
 	/** MCP Apps configuration. Only needed if your backend serves widget resources. */
 	mcp?: ChatEmbedMcpConfig;
-	/** Hide the input bar at the bottom, making the chat read-only. */
+	/**
+	 * Hide the input bar at the bottom, making the chat read-only. MCP App
+	 * widgets in a read-only chat cannot call tools or send messages: their
+	 * `tools/call` and `ui/message` requests get a JSON-RPC error. Links they
+	 * open still open. With `sandboxUrl`, the widget's network requests and
+	 * loaded resources reach only the domains it declares. A form post or a
+	 * navigation does not leave the widget frame: the user sees an error page
+	 * in the frame (or the widget stays as it was), and no data leaves.
+	 */
 	readOnly?: boolean;
 	/**
 	 * Sticky header title. When set (or when `enableThreadHistory` is true, or

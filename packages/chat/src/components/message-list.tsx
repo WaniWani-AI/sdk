@@ -113,6 +113,10 @@ interface MessageListProps {
 	/** Intro animation for the welcome screen's avatar slot. */
 	welcomeAvatarIntro?: AvatarIntro;
 	resourceEndpoint?: string;
+	/** Sandbox proxy page URL for widget frames. See `ChatEmbedMcpConfig.sandboxUrl`. */
+	sandboxUrl?: string;
+	/** When true, widgets cannot call tools or send messages. */
+	readOnly?: boolean;
 	chatSessionId?: string;
 	isDark?: boolean;
 	onFollowUp?: (message: {
@@ -183,6 +187,8 @@ export function MessageList({
 	messageAvatar,
 	welcomeAvatarIntro,
 	resourceEndpoint,
+	sandboxUrl,
+	readOnly,
 	chatSessionId,
 	isDark,
 	onFollowUp,
@@ -546,6 +552,8 @@ export function MessageList({
 														| undefined,
 												}}
 												resourceEndpoint={resourceEndpoint}
+												sandboxUrl={sandboxUrl}
+												readOnly={readOnly}
 												chatSessionId={chatSessionId}
 												isDark={isDark}
 												autoHeight={autoHeight}
