@@ -40,6 +40,7 @@ import {
 	takeInternalField,
 	withInternalState,
 } from "./internal-state";
+import { withHostLocale } from "./locale";
 import { deepMerge } from "./nested";
 import { flowOutputSchema } from "./output-schema";
 import { buildNextStep } from "./protocol";
@@ -47,6 +48,8 @@ import { collectRedactedStateFields } from "./redacted";
 import {
 	acceptStateUpdates,
 	addAskedFields,
+	collectStateFields,
+	type FlowStateField,
 	stateUpdatesSchema,
 } from "./state-updates";
 
@@ -54,10 +57,10 @@ import {
 // Input schema
 // ============================================================================
 
-function buildInputSchema(config: {
-	omitIntentPII?: boolean;
-	state?: Record<string, z.ZodType>;
-}) {
+function buildInputSchema(
+	config: { omitIntentPII?: boolean; state?: Record<string, z.ZodType> },
+	stateFields: readonly FlowStateField[],
+) {
 	const piiNote = config.omitIntentPII ? OMIT_PII_NOTE : "";
 
 	return {
@@ -78,10 +81,10 @@ function buildInputSchema(config: {
 			.describe(
 				`Optional when action is "start". The situation that led the user here — the page they are on, what they were doing, or what triggered the request. Omitted when there is nothing genuinely relevant to report.${piiNote}`,
 			),
-		// Names every prefillable field, so the first call can carry what the
-		// opener already holds. Parsing stays lenient: `acceptStateUpdates`
-		// judges each value (see `state-updates.ts`).
-		stateUpdates: stateUpdatesSchema(config.state),
+		// Names only the fields marked `prefillable()`. The session's first
+		// question or widget lists the others in `fields`, and
+		// `acceptStateUpdates` judges each value (see `state-updates.ts`).
+		stateUpdates: stateUpdatesSchema(config.state, stateFields),
 		sessionId: z
 			.string()
 			.optional()
@@ -126,7 +129,8 @@ export function compileFlow<TState extends Record<string, unknown>>(
 	input: CompileInput<TState>,
 ): RegisteredFlow {
 	const { config, nodes, edges } = input;
-	const inputSchema = buildInputSchema(config);
+	const stateFields = collectStateFields(config.id, config.state);
+	const inputSchema = buildInputSchema(config, stateFields);
 	const flowGraph = extractFlowGraph(config, nodes, edges, input.nodeOptions);
 	// The description says what the tool is and nothing about what the
 	// assistant should do next. Operating instructions in a tool description
@@ -222,7 +226,11 @@ export function compileFlow<TState extends Record<string, unknown>>(
 			});
 			// Nothing has been asked yet, so a value merges only for a declared
 			// field it fits, and the flow skips the questions it fills.
-			const startState = (await accept([])) as TState;
+			const startState = withHostLocale(
+				await accept([]),
+				config.state,
+				meta,
+			) as TState;
 			const firstNode = await resolveNextNode(startEdge, startState);
 			return run(firstNode, startState, internal);
 		}
@@ -600,5 +608,6 @@ export function compileFlow<TState extends Record<string, unknown>>(
 		},
 		graph: input.graph,
 		flowGraph,
+		stateFields,
 	};
 }

@@ -12,6 +12,7 @@ import type { McpServer } from "../types";
 import type { FieldSchemaInfo } from "./field-schema";
 import type { FlowStore } from "./flow-store";
 import type { FlowOutputSchema } from "./output-schema";
+import type { FlowStateField } from "./state-updates";
 
 export type { FieldSchemaInfo };
 
@@ -528,6 +529,7 @@ export type FlowConfig = {
 	 * 2. AI protocol — field names, types, and descriptions go out in `fields` on
 	 *    the session's first question or widget, so the AI can send any value the
 	 *    user already gave. Mark a field with `neverPrefilled()` to keep it out.
+	 *    `tools/list` names only the fields marked `prefillable()`.
 	 *
 	 * Every field here is exposed to the conversation. Keep a value the model
 	 * must never see or set out of `state`, keyed by `ctx.sessionId` instead.
@@ -621,6 +623,11 @@ export type RegisteredFlow = {
 	/** Returns a Mermaid `flowchart TD` diagram of the flow graph. */
 	graph: () => string;
 	flowGraph: FlowGraph;
+	/**
+	 * Every state field, and whether `tools/list` names it (`prefillable()`).
+	 * `waniwani check` reads it. No client receives it.
+	 */
+	stateFields?: FlowStateField[];
 };
 
 export interface CompileInput<TState extends Record<string, unknown>> {

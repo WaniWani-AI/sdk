@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { loadAppEnv } from "./env.js";
+import { checkFlowFields, isFlowFields } from "./flow-fields.js";
 import {
 	allows,
 	compare,
@@ -343,6 +344,10 @@ async function checkModules(app: App, report: Report): Promise<void> {
 			);
 		}
 		if (typeof def.name === "string") flowFiles.set(def.name, flow.file);
+		for (const problem of isFlowFields(def.stateFields) ? checkFlowFields(def.stateFields) : []) {
+			if (problem.level === "error") report.error(where, problem.message, problem.hint);
+			else report.warn(where, problem.message, problem.hint);
+		}
 	}
 
 	if (config && app.configFile) {

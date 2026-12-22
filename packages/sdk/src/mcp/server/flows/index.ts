@@ -29,8 +29,10 @@ export { flowOutputSchema } from "./output-schema";
 export { redacted } from "./redacted";
 // Builder
 export { StateGraph } from "./state-graph";
-// Schema field marker: filled only once the flow asks for it
-export { neverPrefilled } from "./state-updates";
+// Schema field markers: filled only once the flow asks for it, and named in the
+// tool listing so the first call can carry it
+export type { FlowStateField } from "./state-updates";
+export { neverPrefilled, prefillable } from "./state-updates";
 // Test utilities
 export type { FlowTestResult } from "./test-utils";
 export { createFlowTestHarness } from "./test-utils";
