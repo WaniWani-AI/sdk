@@ -342,63 +342,6 @@ describe("the tool listing", () => {
 	});
 });
 
-describe("the host locale", () => {
-	/** Asks a question whose text is the locale the flow holds. */
-	async function localeOnStart(
-		locale: z.ZodType,
-		hostLocale: unknown,
-		stateUpdates?: Record<string, unknown>,
-	) {
-		const flow = createFlow({
-			id: "localized",
-			title: "Localized",
-			description: "A flow.",
-			state: { locale, name: z.string() },
-		})
-			.addNode("ask", ({ state, interrupt }) =>
-				interrupt({ name: { question: `locale=${state.locale}` } }),
-			)
-			.addEdge(START, "ask")
-			.addEdge("ask", END)
-			.compile({ store: new MemoryKvStore() });
-		const handler = flow.handler as unknown as Handler;
-		const payload = parsePayload(
-			await handler(
-				{ action: "start", intent: "hi", stateUpdates },
-				{ _meta: { sessionId: "locale", "openai/locale": hostLocale } },
-			),
-		);
-		return payload.question;
-	}
-
-	const languages = prefillable(z.enum(["en", "fr"]));
-
-	test("fills an empty locale field with the matching enum value", async () => {
-		expect(await localeOnStart(languages, "fr-FR")).toBe("locale=fr");
-		expect(await localeOnStart(languages, "fr_CA")).toBe("locale=fr");
-		const regions = prefillable(z.enum(["pt-PT", "pt-BR"]).optional());
-		expect(await localeOnStart(regions, "pt-br")).toBe("locale=pt-BR");
-		expect(await localeOnStart(regions, "pt")).toBe("locale=pt-PT");
-	});
-
-	test("the language the model sends wins", async () => {
-		expect(await localeOnStart(languages, "en-US", { locale: "fr" })).toBe(
-			"locale=fr",
-		);
-	});
-
-	test("stays empty without a match, without a mark, or on a free string", async () => {
-		expect(await localeOnStart(languages, "de-DE")).toBe("locale=undefined");
-		expect(await localeOnStart(languages, 42)).toBe("locale=undefined");
-		expect(await localeOnStart(z.enum(["en", "fr"]), "fr-FR")).toBe(
-			"locale=undefined",
-		);
-		expect(await localeOnStart(prefillable(z.string()), "fr-FR")).toBe(
-			"locale=undefined",
-		);
-	});
-});
-
 describe("fields", () => {
 	test("the first question lists every field the conversation may fill", async () => {
 		const { flow } = carQuote();

@@ -40,7 +40,7 @@ Any call (`start`, `continue`, `reset`) writes the answer to a field the run has
 
 A field marked `neverPrefilled(schema)` is left out of `fields` and takes a value only once the run has asked it, as a field or as a group member. Mark a consent or attestation this way, and a widget pick that must happen on screen.
 
-A field named `locale` that is `prefillable(z.enum([...]))` is filled on `start` from the host's `_meta["openai/locale"]` (ChatGPT sends it) when the call carries no value: the same tag first, then the same language. The model's value wins, because it follows the language the user writes in. Nothing else reads the host's locale, so keep a fallback for an empty field (`state.locale ?? "en"`).
+For the user's language, declare `locale: prefillable(z.enum([...]))`: the model sends the language the user writes in. Read it with a fallback (`state.locale ?? "en"`), because the model can leave it empty. The host's own locale is the language of its interface, not of the conversation. Do not rely on `_meta["openai/locale"]`: ChatGPT does not always send it.
 
 Everything in `state` is exposed to the conversation: listed in `fields` and writable. A value the model must never see or set, such as a lookup id that decides what gets priced, stays out of `state`. Compute it in the node that needs it, or keep it in a server-side store keyed by `ctx.sessionId`, the session the flow's own record is stored under.
 

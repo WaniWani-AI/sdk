@@ -106,7 +106,7 @@ state: {
 - `prefillable()` cannot be combined with `redacted()` or `neverPrefilled()` on one field: `.compile()` throws.
 - `prefillable()` needs `@waniwani/sdk` 1.2 or later. In a kit app, `waniwani check` reports a flow with no marked field, a marked field that looks personal, and data an app may not collect.
 
-For the language, name the field `locale` and use a `z.enum`. The model sends the language the user writes in. On ChatGPT, the flow falls back to the locale the host sends. Other hosts can send none, so read it as `state.locale ?? "en"`.
+For the language, name the field `locale` and use a `z.enum`. The model sends the language the user writes in. It can leave the field empty, so read it as `state.locale ?? "en"`. The locale of the host is the language of its interface, which can differ from the conversation.
 
 ## Step 4: Design the Node Graph
 

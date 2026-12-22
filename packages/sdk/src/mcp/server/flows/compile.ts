@@ -40,7 +40,6 @@ import {
 	takeInternalField,
 	withInternalState,
 } from "./internal-state";
-import { withHostLocale } from "./locale";
 import { deepMerge } from "./nested";
 import { flowOutputSchema } from "./output-schema";
 import { buildNextStep } from "./protocol";
@@ -226,11 +225,7 @@ export function compileFlow<TState extends Record<string, unknown>>(
 			});
 			// Nothing has been asked yet, so a value merges only for a declared
 			// field it fits, and the flow skips the questions it fills.
-			const startState = withHostLocale(
-				await accept([]),
-				config.state,
-				meta,
-			) as TState;
+			const startState = (await accept([])) as TState;
 			const firstNode = await resolveNextNode(startEdge, startState);
 			return run(firstNode, startState, internal);
 		}
