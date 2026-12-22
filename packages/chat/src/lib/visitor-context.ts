@@ -100,6 +100,7 @@ export function detectDeviceType(ua: string): "mobile" | "tablet" | "desktop" {
 
 export {
 	applyVisitorId,
+	getOrCreateVisitor,
 	getOrCreateVisitorId,
 	setVisitorId,
 	type VisitorIdInput,

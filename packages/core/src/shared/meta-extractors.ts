@@ -100,9 +100,8 @@ const SOURCE_SESSION_KEYS = [
 
 /**
  * Client identifiers advertised via MCP `initialize` → `clientInfo.name` that
- * the SDK maps to a known source. Match is case-insensitive substring on the
- * advertised name, so this catches "Claude", "Claude Code", "claude-ai", etc.
- * without having to enumerate every surface.
+ * the SDK maps to a known source. The default case-insensitive substring
+ * match catches "Claude", "Claude Code" and "claude-ai" alike.
  *
  * ChatGPT is primarily identified by its `openai/*` session key (see
  * SOURCE_SESSION_KEYS), but a session without that key still resolves here from
@@ -112,11 +111,13 @@ const SOURCE_SESSION_KEYS = [
 const CLIENT_INFO_NAME_SOURCES: ReadonlyArray<{
 	needle: string;
 	source: string;
+	exact?: true;
 }> = [
 	{ needle: "claude", source: "claude" },
 	{ needle: "chatgpt", source: "chatgpt" },
 	{ needle: "openai", source: "chatgpt" },
 	{ needle: "gemini", source: "gemini" },
+	{ needle: "muse", source: "muse", exact: true },
 ];
 
 export type ExtractSourceClientInfo = {
@@ -148,8 +149,8 @@ export function extractSource(
 	const name = clientInfo?.name;
 	if (typeof name === "string" && name.length > 0) {
 		const lower = name.toLowerCase();
-		for (const { needle, source } of CLIENT_INFO_NAME_SOURCES) {
-			if (lower.includes(needle)) {
+		for (const { needle, source, exact } of CLIENT_INFO_NAME_SOURCES) {
+			if (exact ? lower.trim() === needle : lower.includes(needle)) {
 				return source;
 			}
 		}

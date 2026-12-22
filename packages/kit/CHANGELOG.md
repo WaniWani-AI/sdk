@@ -1,5 +1,23 @@
 # @waniwani/kit
 
+## 2.1.0
+
+### Minor Changes
+
+- [#263](https://github.com/WaniWani-AI/sdk/pull/263) [`870d9fb`](https://github.com/WaniWani-AI/sdk/commit/870d9fbd0de86164de06e1ec9749ce3300f91c24) Thanks [@reztin](https://github.com/reztin)! - Every app answers `GET /health` with `200 {"status":"ok"}`, for a load balancer or a container orchestrator.
+  
+  The Docker image installs the versions your lockfile names. `waniwani build` copies `package.json` and `bun.lock` or `package-lock.json` into `.waniwani/lockfile/`, and the generated `Dockerfile` installs from them, so two builds of the same commit get the same dependencies. Commit your lockfile to get this. Without one, the image installs the newest versions in range, as before. The commands do not change: `waniwani build`, then `docker build .waniwani`.
+
+### Patch Changes
+
+- [#254](https://github.com/WaniWani-AI/sdk/pull/254) [`dab40e2`](https://github.com/WaniWani-AI/sdk/commit/dab40e21f7f81e628e84ededdf7ed76e034a2de0) Thanks [@Scythe14](https://github.com/Scythe14)! - `waniwani init` starts a new app on the newest SDK 1.x (`^1.0.2` today). Kit 2.0.0 and 2.0.1 wrote `@waniwani/sdk: ^0.25.0`, one major behind, because init followed npm only inside the major of the kit's peer floor. The floor stays `>=0.25.0`, so an existing app on SDK 0.25 can still take this kit release. A new `scaffoldDependencies` field in the kit's `package.json` names the major a new app starts on.
+
+## 2.0.1
+
+### Patch Changes
+
+- [#249](https://github.com/WaniWani-AI/sdk/pull/249) [`46a70fc`](https://github.com/WaniWani-AI/sdk/commit/46a70fc53fd1443eb5c6c6b57a525462cdb47447) Thanks [@Scythe14](https://github.com/Scythe14)! - `waniwani dev` keeps hot reload when you edit a widget. Each save used to rewrite every file in `.waniwani/`, which restarted the dev server and made the widget frame reload itself. In a host that writes the widget into its frame, such as the platform playground in Local mode, the widget then went blank until the next tool call. A save now rewrites only the files it changed, so a widget edit updates the widget in place. Editing a tool or flow still restarts the server, as before. Nothing to change in your app.
+
 ## 2.0.0
 
 ### Major Changes

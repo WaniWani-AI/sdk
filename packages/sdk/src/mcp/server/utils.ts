@@ -210,7 +210,7 @@ export function extractAttachedDocuments(
  * MCP HTTP requests, whereas the MCP transport carries no session id and the
  * `initialize` `clientInfo` may not be surfaced on stateless deployments.
  */
-function headerValue(
+export function headerValue(
 	headers: Record<string, unknown>,
 	key: string,
 ): string | undefined {
@@ -249,6 +249,11 @@ export function extractSourceFromHeaders(
 	// OpenAI user-agent (e.g. `ChatGPT-User`), so attribute them here too.
 	if (userAgent && /chatgpt|openai/i.test(userAgent)) {
 		return "chatgpt";
+	}
+	// Muse, a PAP personal agent, sends `Muse-PersonalAgent`, with or without
+	// a `/<version>`.
+	if (userAgent && /^muse-personalagent(\/|$)/i.test(userAgent)) {
+		return "muse";
 	}
 	return undefined;
 }

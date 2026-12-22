@@ -367,14 +367,18 @@ the version, and this package states only the floor underneath it, so an app
 that upgrades keeps that choice through every build. Nothing here rewrites the
 range.
 
-`waniwani init` writes the newest published SDK it can reach, capped with a
-caret, and falls back to the declared floor when npm is unreachable. Set
+`waniwani init` writes the newest published SDK of the major the starter
+template is tested against, capped with a caret: `^1.0.2` while npm serves
+1.0.2. The kit's `package.json` names that major in `scaffoldDependencies`,
+apart from the peer floor, so an app on an older SDK can still take a kit
+release. When npm is unreachable, `init` writes that range as it is. Set
 `WANIWANI_OFFLINE=1` to skip the lookup entirely.
 
-The SDK is 0.x, where a caret stops at the next minor. `^0.20.0` picks up
-0.20.1 on the next install and never crosses to 0.21 on its own. When a newer
-minor is published, `waniwani check` says so and names the one-line edit; taking
-it is the app's call, since under 0.x a minor is a breaking change.
+Under 0.x a caret stops at the next minor: `^0.25.0` picks up 0.25.4 on the
+next install and never crosses to 0.26 on its own. When a newer 0.x minor is
+published, `waniwani check` says so and names the one-line edit; taking it is
+the app's call, since under 0.x a minor is a breaking change. From 1.x, a caret
+takes every minor and stops at the next major.
 
 ### The api/ folder is for the browser
 
@@ -567,6 +571,12 @@ export default defineApp({
 `GET /favicon.svg` answers it as `image/svg+xml`, and `GET /favicon.ico`
 redirects there. Without the option both paths answer 404. Markup that is not
 an SVG document is not served, and the server logs why.
+
+### Every app answers a health check
+
+`GET /health` answers `200 {"status":"ok"}`, for a load balancer or a container
+orchestrator that probes a path over HTTP. It says the process accepts requests
+and checks nothing behind it. There is nothing to configure.
 
 ### Styling is Tailwind, and only Tailwind
 
@@ -811,7 +821,27 @@ vercel deploy --prebuilt          # or upload the tree a local build produced
 A prebuilt deploy skips the preset question entirely, since it uploads the tree
 and asks Vercel to build nothing.
 
-One thing the kit decides on the app's behalf, in that tree's own routing table:
+For a container, the build writes a `Dockerfile` in `.waniwani/`:
+
+```bash
+waniwani build
+docker build -t oney .waniwani
+docker run -p 3000:3000 --env-file .env oney      # MCP at /mcp, health check at /health
+```
+
+The image installs the versions your `bun.lock` or `package-lock.json` names, so
+commit that file. A lockfile that no longer matches `package.json` fails the
+image build. Without one of those two files next to `package.json`, the image
+installs the newest versions in range. The same goes for an app that uses
+`workspaces`, `patchedDependencies`, or a `workspace:`, `file:` or `link:`
+dependency.
+
+Behind a gateway or a load balancer, forward `X-Forwarded-Host` and
+`X-Forwarded-Proto`, plus `X-Forwarded-Prefix` when the app is served under a
+path. The widgets load their bundles from the URL those headers describe.
+
+On Vercel, the kit decides one thing on the app's behalf, in that tree's own
+routing table:
 
 ```json
 { "src": "/api(/.*)?", "dest": "/mcp" }

@@ -1,5 +1,21 @@
 # @waniwani/chat
 
+## 1.11.0
+
+### Minor Changes
+
+- [#264](https://github.com/WaniWani-AI/sdk/pull/264) [`faaa873`](https://github.com/WaniWani-AI/sdk/commit/faaa8730ee3cf77d7b4feb1822abd24d2c91de8a) Thanks [@pancakeInDev](https://github.com/pancakeInDev)! - MCP App widgets can render behind a sandbox proxy page on an origin of their own. Set `mcp.sandboxUrl` on `ChatEmbed` to the URL of that page: each widget frame then loads the proxy page, the chat fetches the resource from `mcp.resourceEndpoint` as JSON (`{ uri, html, csp }`) with `credentials: "same-origin"` (cookies go with it only for an endpoint on the page's origin), and the proxy page renders the HTML in an inner frame sandboxed with `allow-scripts allow-forms` (an opaque origin), under a Content Security Policy built from the domains the widget declares in `_meta.ui.csp`. Without `sandboxUrl`, nothing changes.
+  
+  In a `readOnly` chat, a widget's `tools/call` and `ui/message` requests now get a JSON-RPC error instead of running. Links still open.
+
+## 1.10.1
+
+### Patch Changes
+
+- [#247](https://github.com/WaniWani-AI/sdk/pull/247) [`510a784`](https://github.com/WaniWani-AI/sdk/commit/510a784beaba9ebb93cc229843f3e7dfc0bf2b82) Thanks [@pancakeInDev](https://github.com/pancakeInDev)! - The chat now sends `visitor.idSource` with each request: `customer` when the page set the visitor ID through `visitorId` or `setVisitorId()`, `generated` when the chat made it. Waniwani uses it to send chat events to the right visitor in your analytics tool, because an analytics ID and the chat's own visitor ID can both be random UUIDs. Nothing changes for your page.
+
+- [#248](https://github.com/WaniWani-AI/sdk/pull/248) [`0aa3a08`](https://github.com/WaniWani-AI/sdk/commit/0aa3a0841dc5857fbcdfde2f210d6e6ddbd0f0fb) Thanks [@pancakeInDev](https://github.com/pancakeInDev)! - A link that a widget opens (a button in an MCP App widget, through `ui/open-link`) now emits `link.clicked` to `onEvent`, with the address that opens, as a link in an assistant message does. Before, only links in the message text emitted it.
+
 ## 1.10.0
 
 ### Minor Changes

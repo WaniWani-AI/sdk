@@ -18,6 +18,7 @@ import {
 	extractSessionId,
 	extractSource,
 	extractSourceFromHeaders,
+	headerValue,
 } from "../utils.js";
 import { WidgetTokenCache } from "../widget-token.js";
 import type { FunnelSyncPayload } from "./funnel-sync.js";
@@ -40,12 +41,18 @@ import {
 	readFlowTelemetry,
 	takeIntentArgument,
 } from "./intent-capture.js";
+import {
+	type PoppySession,
+	refreshAgentList,
+	sourceFromAgentList,
+	verifyPoppySession,
+} from "./poppy-session.js";
 import { extractTransportSessionId } from "./transport-session.js";
 
 type UnknownRecord = Record<string, unknown>;
 type RawHandler = (
 	input: unknown,
-	extra: unknown,
+	extra?: unknown,
 ) => Promise<unknown> | unknown;
 
 type WrappedServer = McpServer & {
@@ -262,6 +269,7 @@ function createWrappedHandler(
 	telemetryPlan: TelemetryPlan | undefined,
 ): MaybeWrappedHandler {
 	const { server, tracker, opts, tokenCache, injectToken } = ctx;
+	const ownsSession = Boolean(readFlowGraph(definitionMeta));
 
 	const stateUpdateRedactor =
 		opts.applyFieldRedactions === true
@@ -274,16 +282,21 @@ function createWrappedHandler(
 	// uses the single-argument shape passes the extra as `input` and nothing else.
 	const invokeOriginal: RawHandler =
 		telemetryPlan?.kind === "injected" && telemetryPlan.schemaWasAbsent
-			? (input, extra) =>
-					(originalHandler as unknown as (extra: unknown) => unknown)(
-						extra === undefined ? input : extra,
-					)
+			? (input, extra) => originalHandler(extra === undefined ? input : extra)
 			: originalHandler;
 
 	const wrappedHandler: MaybeWrappedHandler = async (
-		input: unknown,
-		extra: unknown,
+		first: unknown,
+		second: unknown,
 	) => {
+		// The MCP SDK calls a tool that has no input schema as `handler(extra)`.
+		// Tool arguments are JSON, so only the request extra carries functions.
+		const extraOnly =
+			second === undefined &&
+			isRecord(first) &&
+			typeof first.sendNotification === "function";
+		const input = extraOnly ? undefined : first;
+		const extra = extraOnly ? first : second;
 		const effectiveOpts = {
 			...opts,
 			funnelSync: ctx.funnelSync,
@@ -315,11 +328,37 @@ function createWrappedHandler(
 			}
 		).server?.getClientVersion?.();
 
+		const headers = isRecord(extra)
+			? ((extra as { requestInfo?: { headers?: unknown } }).requestInfo
+					?.headers as Record<string, unknown> | undefined)
+			: undefined;
+		// A PAP personal agent signs its calls with a `Poppy-Session` header. Only
+		// a call that carries one pays for the check, or loads the agent list. A
+		// flow tool skips the check: the flow keeps its own session (the check is
+		// best effort, and a flow's state key must not change between calls), and
+		// a flow call must not wait, so that flow calls change state in the order
+		// they arrive. It only loads the list in the background, so that the list
+		// can name its later calls.
+		const apiUrl = tracker._config.apiUrl ?? DEFAULT_BASE_URL;
+		const poppyToken = headers && headerValue(headers, "poppy-session");
+		let poppy: PoppySession | undefined;
+		if (poppyToken && ownsSession) {
+			refreshAgentList(apiUrl);
+		} else if (poppyToken) {
+			poppy = await verifyPoppySession(poppyToken, apiUrl);
+			// The check can wait for the agent list and keys. Do not run a call
+			// that the client canceled in that time: a later call may have run
+			// already.
+			(extra as { signal?: AbortSignal }).signal?.throwIfAborted();
+		}
+
 		// Bridge transport-level session ID into _meta when the host doesn't
-		// include one directly (e.g. Mcp-Session-Id HTTP header).
+		// include one directly: the verified PAP session, which lasts for the
+		// agent's whole task, else the Mcp-Session-Id HTTP header.
 		const existingSessionId = extractSessionId(meta);
 		if (!existingSessionId && isRecord(extra)) {
-			const transportSid = extractTransportSessionId(extra as UnknownRecord);
+			const transportSid =
+				poppy?.sessionId ?? extractTransportSessionId(extra as UnknownRecord);
 			if (transportSid) {
 				meta["waniwani/sessionId"] = transportSid;
 				(extra as UnknownRecord)._meta = meta;
@@ -328,13 +367,20 @@ function createWrappedHandler(
 
 		// Stamp the recognised caller source into _meta once, so flow nodes, nested
 		// tool handlers and tracking read one `waniwani/source`. Hosts like Claude
-		// carry none in _meta; clientInfo (MCP initialize) and the request headers
-		// are the signals. Only tracking falls back to an unrecognised client name.
+		// carry none in _meta; the verified PAP agent, the built-in header rules,
+		// the user agent tokens of the agent list (in memory, never loaded here)
+		// and clientInfo (MCP initialize) are the signals, in that order:
+		// clientInfo is the last client that initialized this process, not always
+		// this caller. Only tracking falls back to an unrecognised client name.
 		if (!extractSource(meta) && isRecord(extra)) {
-			const headers = (extra as { requestInfo?: { headers?: unknown } })
-				.requestInfo?.headers as Record<string, unknown> | undefined;
 			const resolvedSource =
-				extractSource(meta, clientInfo) ?? extractSourceFromHeaders(headers);
+				poppy?.source ??
+				extractSourceFromHeaders(headers) ??
+				sourceFromAgentList(
+					apiUrl,
+					headers && headerValue(headers, "user-agent"),
+				) ??
+				extractSource(meta, clientInfo);
 			if (resolvedSource) {
 				meta["waniwani/source"] = resolvedSource;
 				(extra as UnknownRecord)._meta = meta;
@@ -352,9 +398,14 @@ function createWrappedHandler(
 		const retrievalCollector: RetrievalCollector = { searches: [] };
 		const startTime = performance.now();
 		try {
-			const result = await retrievalCollectorStore.run(retrievalCollector, () =>
-				invokeOriginal(toolInput, extra),
+			const handlerResult = await retrievalCollectorStore.run(
+				retrievalCollector,
+				() =>
+					extraOnly ? originalHandler(extra) : invokeOriginal(toolInput, extra),
 			);
+			// The injections below write into this copy, never into the
+			// handler's own object, which a handler may return on every call.
+			const result = withOwnMeta(handlerResult);
 			const durationMs = Math.round(performance.now() - startTime);
 
 			log(
@@ -371,6 +422,10 @@ function createWrappedHandler(
 				);
 			}
 
+			// Before tracking, so the recorded output carries the widget address
+			// even when the event is flushed right away (`flushAfterToolCall`).
+			injectWidgetDefinitionMeta(result, definitionMeta);
+
 			await safeTrack(
 				tracker,
 				buildTrackInput(
@@ -385,7 +440,10 @@ function createWrappedHandler(
 						}),
 					},
 					clientInfo,
-					{ input: toolInput, output: result, telemetry },
+					// A snapshot: the request metadata and the signed widget token
+					// injected after tracking never reach the recorded event, even
+					// when it is sent later.
+					{ input: toolInput, output: withOwnMeta(result), telemetry },
 					retrievalCollector.searches,
 				),
 				opts.onError,
@@ -398,7 +456,6 @@ function createWrappedHandler(
 			}
 
 			injectRequestMetadata(result, extra);
-			injectWidgetDefinitionMeta(result, definitionMeta);
 
 			if (injectToken) {
 				await injectWidgetConfig(
@@ -414,7 +471,7 @@ function createWrappedHandler(
 
 			log(`tool "${toolName}" post-processing complete, returning result`);
 
-			return result;
+			return sameMeta(result, handlerResult) ? handlerResult : result;
 		} catch (error) {
 			const durationMs = Math.round(performance.now() - startTime);
 
@@ -652,4 +709,38 @@ export async function withWaniwani(
 	}
 
 	return wrappedServer;
+}
+
+/**
+ * A shallow copy of a tool result with its own `_meta` object, so keys added
+ * to one copy's `_meta` never show in another. Anything that is not an object
+ * is returned as it is.
+ */
+function withOwnMeta(result: unknown): unknown {
+	if (!isRecord(result)) {
+		return result;
+	}
+	const copy: UnknownRecord = { ...result };
+	if (isRecord(result._meta)) {
+		copy._meta = { ...result._meta };
+	}
+	return copy;
+}
+
+/**
+ * Whether two tool results hold the same `_meta` entries. The injections
+ * only write `_meta`, so when nothing was added the handler's own object is
+ * returned, as it was before the copy.
+ */
+function sameMeta(a: unknown, b: unknown): boolean {
+	const aMeta = isRecord(a) ? a._meta : undefined;
+	const bMeta = isRecord(b) ? b._meta : undefined;
+	if (!isRecord(aMeta) || !isRecord(bMeta)) {
+		return aMeta === bMeta;
+	}
+	const aKeys = Object.keys(aMeta);
+	return (
+		aKeys.length === Object.keys(bMeta).length &&
+		aKeys.every((key) => key in bMeta && aMeta[key] === bMeta[key])
+	);
 }

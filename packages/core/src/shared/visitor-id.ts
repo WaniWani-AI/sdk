@@ -20,10 +20,22 @@ const VISITOR_ID_KEY = "waniwani-visitor-id";
  */
 export const STORAGE_MAX_AGE_MS = 395 * 24 * 60 * 60 * 1000;
 
-/** What the key holds: the id and the time it was created or set. */
+/**
+ * `customer`: the host page set the id through `visitorId` or `setVisitorId`.
+ * `generated`: the chat minted it.
+ */
+export type VisitorIdSource = "customer" | "generated";
+
+/**
+ * What the key holds: the id, the time it was created or set, and where it
+ * came from. The source lives in the same value as the id, so the two are
+ * written, replaced and expired together. A value with no source was written
+ * before the source existed and reads as `generated`.
+ */
 interface StoredVisitorId {
 	id: string;
 	createdAt: number;
+	source?: VisitorIdSource;
 }
 
 /**
@@ -31,7 +43,7 @@ interface StoredVisitorId {
  * created at this read and is rewritten with one, so its 13 months start
  * here. An expired id reads as none.
  */
-function readStored(now: number): string | null {
+function readStored(now: number): StoredVisitorId | null {
 	const raw = localStorage.getItem(VISITOR_ID_KEY);
 	if (!raw) {
 		return null;
@@ -54,18 +66,19 @@ function readStored(now: number): string | null {
 			localStorage.removeItem(VISITOR_ID_KEY);
 			return null;
 		}
-		return stored.id;
+		return stored;
 	}
+	const legacy: StoredVisitorId = { id: raw, createdAt: now };
 	try {
-		writeStored(raw, now);
+		localStorage.setItem(VISITOR_ID_KEY, JSON.stringify(legacy));
 	} catch {
 		// Keep the plain-string id for this load even if the rewrite fails.
 	}
-	return raw;
+	return legacy;
 }
 
-function writeStored(id: string, now: number): void {
-	const value: StoredVisitorId = { id, createdAt: now };
+function writeStored(id: string, now: number, source: VisitorIdSource): void {
+	const value: StoredVisitorId = { id, createdAt: now, source };
 	localStorage.setItem(VISITOR_ID_KEY, JSON.stringify(value));
 }
 
@@ -112,11 +125,31 @@ function randomId(): string {
  * id and send both.
  */
 export function getOrCreateVisitorId(): string {
+	return getOrCreateVisitor().id;
+}
+
+/**
+ * The visitor id of {@link getOrCreateVisitorId} with where it came from, out
+ * of one read of storage. The server needs the source to tell a host analytics
+ * id (a PostHog distinct id, an Amplitude device id) from one the chat minted,
+ * because both can be random UUIDs. Anything that is not a stored `customer`
+ * reads as `generated`: an id stored before the source existed, an expired id,
+ * and a browser that blocks storage. A host that sets its own id writes
+ * `customer` again on the next page load.
+ *
+ * A request that carries both takes them from here: two separate reads can
+ * straddle a write from another tab, and then send the id of one record with
+ * the source of the other.
+ */
+export function getOrCreateVisitor(): { id: string; source: VisitorIdSource } {
 	const now = Date.now();
 	try {
 		const stored = readStored(now);
 		if (stored) {
-			return stored;
+			return {
+				id: stored.id,
+				source: stored.source === "customer" ? "customer" : "generated",
+			};
 		}
 	} catch {
 		// localStorage unavailable (private browsing, security policy) — fall
@@ -127,12 +160,12 @@ export function getOrCreateVisitorId(): string {
 	const id = randomId();
 
 	try {
-		writeStored(id, now);
+		writeStored(id, now, "generated");
 	} catch {
 		// Ignore storage failures.
 	}
 
-	return id;
+	return { id, source: "generated" };
 }
 
 /**
@@ -157,7 +190,7 @@ export function setVisitorId(id: string): string {
 	}
 
 	try {
-		writeStored(trimmed, Date.now());
+		writeStored(trimmed, Date.now(), "customer");
 	} catch {
 		// Storage unavailable (private mode / non-secure context). The value
 		// can't persist here — consistent with getOrCreateVisitorId, which also

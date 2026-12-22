@@ -1,0 +1,20 @@
+{
+	// No `extends`: a Vercel build of this package sees only its own folder, and
+	// cannot read `../../tsconfig.base.json`. These are the same options.
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"strict": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"declaration": true,
+		"declarationMap": true,
+		"resolveJsonModule": true,
+		"noEmit": true,
+		"jsx": "react-jsx"
+	},
+	"include": ["src/**/*", "api/**/*", "../../bun-test.d.ts"],
+	"exclude": ["node_modules"]
+}

@@ -32,7 +32,7 @@ import type { VisitorContext } from "../lib/visitor-context";
 import {
 	applyVisitorId,
 	collectVisitorContext,
-	getOrCreateVisitorId,
+	getOrCreateVisitor,
 } from "../lib/visitor-context";
 import { usePageToolCalls } from "./use-page-tool-calls";
 
@@ -431,7 +431,7 @@ export function useChatEngine(props: ChatBaseProps) {
 				// live (not the cached `vc.visitorId`) so a host-supplied override
 				// via `setVisitorId()` takes effect on the next request.
 				const vc = visitorContextRef.current;
-				const visitorId = getOrCreateVisitorId();
+				const { id: visitorId, source: visitorIdSource } = getOrCreateVisitor();
 				if (vc) {
 					resolvedBody.visitorContext = {
 						timezone: vc.timezone,
@@ -457,6 +457,7 @@ export function useChatEngine(props: ChatBaseProps) {
 					// Anonymous visitor id — the server stamps it onto chat events'
 					// `visitor_id` so visits link a `page.viewed` to its conversation.
 					id: visitorId,
+					idSource: visitorIdSource,
 					client: existingClient,
 				};
 
@@ -509,9 +510,10 @@ export function useChatEngine(props: ChatBaseProps) {
 			headers: () => headersRef.current,
 			body: () => {
 				const extra = mcpExtra(bodyRef.current?.extra);
+				const { id, source } = getOrCreateVisitor();
 				return {
 					channelId: bodyString("channelId"),
-					visitor: { id: getOrCreateVisitorId() },
+					visitor: { id, idSource: source },
 					...(extra ? { extra } : {}),
 				};
 			},
