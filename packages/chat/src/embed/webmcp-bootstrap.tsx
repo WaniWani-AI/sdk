@@ -9,6 +9,7 @@ import {
 } from "@waniwani/core/webmcp";
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { I18nProvider } from "../i18n";
 import { debugLog } from "../lib/debug";
 import { readTabSession, writeTabSession } from "../lib/tab-session";
 import type { EmbedConfig } from "./config";
@@ -250,11 +251,13 @@ export function startWebMcp(
 
 	const root = ReactDOM.createRoot(container);
 	root.render(
-		<WebMcpHost
-			resourceEndpoint={resolved.resourceEndpoint}
-			subscribe={relay.subscribe}
-			callTool={callTool}
-		/>,
+		<I18nProvider locale={config.locale}>
+			<WebMcpHost
+				resourceEndpoint={resolved.resourceEndpoint}
+				subscribe={relay.subscribe}
+				callTool={callTool}
+			/>
+		</I18nProvider>,
 	);
 
 	return {

@@ -233,8 +233,13 @@ async function settle() {
 let handles: WebMcpHandle[] = [];
 const spies: Array<{ mockRestore: () => void }> = [];
 
-function start(): WebMcpHandle | null {
-	const handle = startWebMcp({ api: API, token: TOKEN, channelId: "ch-1" });
+function start(locale?: "en" | "fr" | "es"): WebMcpHandle | null {
+	const handle = startWebMcp({
+		api: API,
+		token: TOKEN,
+		channelId: "ch-1",
+		locale,
+	});
 	if (handle) {
 		handles.push(handle);
 	}
@@ -242,9 +247,12 @@ function start(): WebMcpHandle | null {
 }
 
 /** Starts the embed, lets the agent open STEP_ONE, and returns the mounted view. */
-async function mountFirstStep(pending: string[] = []) {
+async function mountFirstStep(
+	pending: string[] = [],
+	locale?: "en" | "fr" | "es",
+) {
 	const registered = installModelContext(pending);
-	start();
+	start(locale);
 	await waitFor(() => registered.length > 0);
 	const startTool = registered.find((tool) => tool.name === "start_booking");
 	await act(async () => {
@@ -488,6 +496,18 @@ describe("startWebMcp: a mounted view's own tools/call", () => {
 		expect(seen.some((r) => field(r.body, "name") === "pick_slot")).toBe(false);
 		expect(iframeSources()).toHaveLength(1);
 		expect(iframeSources()[0]).toContain(encodedUri(STEP_ONE.viewUri));
+	});
+});
+
+describe("startWebMcp: the locale a mounted view gets", () => {
+	test("is the one the page sets on the chat", async () => {
+		installServer([START_TOOL]);
+		const { view } = await mountFirstStep([], "es");
+		await act(async () => {
+			view.post({ jsonrpc: "2.0", id: 1, method: "ui/initialize" });
+		});
+		const result = field(replyTo(view.replies, 1), "result");
+		expect(field(field(result, "hostContext"), "locale")).toBe("es");
 	});
 });
 

@@ -9,6 +9,7 @@ import {
 	resolveWidgetResourceUri,
 	type ToolDefinitionsMap,
 } from "../ai-elements/tool";
+import { useTranslation } from "../i18n";
 import { startWidget, type WidgetTimer } from "../lib/timing";
 import { useWidgetTimingSink } from "../lib/timing-context";
 import { cn } from "../lib/utils";
@@ -273,6 +274,13 @@ export function McpAppFrame({
 	const initializedRef = useRef(false);
 	const retryCountRef = useRef(0);
 	const displayModeRef = useRef<McpAppDisplayMode>("inline");
+	// The user's language for the widget. Not the chat's own `locale`: that is
+	// one of the few languages the chat has text in, the widget may have others.
+	const { pageLocale } = useTranslation();
+	const locale =
+		pageLocale ??
+		(typeof navigator === "undefined" ? undefined : navigator.language);
+	const localeRef = useRef(locale);
 	const [height, setHeight] = useState(DEFAULT_HEIGHT);
 	const [width, setWidth] = useState<number | undefined>(undefined);
 	const onOpenLinkRef = useRef(onOpenLink);
@@ -292,6 +300,7 @@ export function McpAppFrame({
 	chatSessionIdRef.current = chatSessionId;
 	toolDefinitionsRef.current = toolDefinitions;
 	readOnlyRef.current = readOnly;
+	localeRef.current = locale;
 
 	const clampHeight = useCallback(
 		(h: number) => {
@@ -367,7 +376,7 @@ export function McpAppFrame({
 		}
 	}, [isFullscreen]);
 
-	// Send theme changes to the iframe (only after handshake is complete)
+	// Send theme and locale changes to the iframe (only after handshake is complete)
 	useEffect(() => {
 		if (!initializedRef.current) {
 			return;
@@ -383,11 +392,12 @@ export function McpAppFrame({
 				method: "ui/notifications/host-context-changed",
 				params: {
 					theme: isDark ? "dark" : "light",
+					locale,
 				},
 			},
 			targetOrigin,
 		);
-	}, [isDark, targetOrigin]);
+	}, [isDark, locale, targetOrigin]);
 
 	// Synchronous postMessage protocol handler — no async imports, no timing issues.
 	// Handles the MCP UI protocol (ui/initialize, notifications, etc.) directly.
@@ -530,6 +540,7 @@ export function McpAppFrame({
 						hostContext: {
 							theme: isDarkRef.current ? "dark" : "light",
 							displayMode: displayModeRef.current,
+							locale: localeRef.current,
 						},
 					},
 				});
