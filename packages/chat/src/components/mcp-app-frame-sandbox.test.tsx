@@ -56,6 +56,7 @@ const {
 } = await import("./mcp-app-frame");
 const { MessageList } = await import("./message-list");
 const { ChatEmbed } = await import("../layouts/chat-embed");
+const { I18nProvider } = await import("../i18n");
 type McpAppFrameProps = import("./mcp-app-frame").McpAppFrameProps;
 
 const SANDBOX_URL = "https://sandbox.example.test/proxy";
@@ -896,6 +897,81 @@ describe("McpAppFrame readOnly", () => {
 		await flush();
 		expect(onCallTool.calls).toHaveLength(0);
 		expect(replyTo(posted, 22)[0]?.data).toHaveProperty("error");
+	});
+});
+
+describe("McpAppFrame: the locale in the host context", () => {
+	const browserLanguage = navigator.language;
+
+	function setBrowserLanguage(language: string) {
+		Object.defineProperty(navigator, "language", {
+			value: language,
+			configurable: true,
+		});
+	}
+
+	afterEach(() => setBrowserLanguage(browserLanguage));
+
+	/** Mounts the frame in a chat whose `locale` is `chatLocale`, or outside one. */
+	async function mount(chatLocale?: string | null) {
+		const card = createElement(McpAppFrame, BASE_PROPS);
+		await act(async () => {
+			root.render(
+				chatLocale === null
+					? card
+					: createElement(I18nProvider, { locale: chatLocale, children: card }),
+			);
+		});
+	}
+
+	async function initializedLocale(chatLocale?: string | null) {
+		await mount(chatLocale);
+		const { view, posted } = attachView(frame());
+		await send(view, "", { jsonrpc: "2.0", id: 1, method: "ui/initialize" });
+		return Reflect.get(
+			Object(
+				Reflect.get(Object(replyTo(posted, 1)[0]?.data.result), "hostContext"),
+			),
+			"locale",
+		);
+	}
+
+	test("is the browser's language, region included", async () => {
+		setBrowserLanguage("fr-CA");
+		expect(await initializedLocale()).toBe("fr-CA");
+	});
+
+	test("is the browser's language when the chat has no text in it", async () => {
+		setBrowserLanguage("pt-BR");
+		expect(await initializedLocale()).toBe("pt-BR");
+	});
+
+	test("is the locale the page sets on the chat, over the browser's", async () => {
+		setBrowserLanguage("en-US");
+		expect(await initializedLocale("fr")).toBe("fr");
+	});
+
+	test("is the browser's language outside a chat", async () => {
+		setBrowserLanguage("es-ES");
+		expect(await initializedLocale(null)).toBe("es-ES");
+	});
+
+	test("a new chat locale reaches a card on screen", async () => {
+		await mount("en");
+		const { view, posted } = attachView(frame());
+		await send(view, "", { jsonrpc: "2.0", id: 1, method: "ui/initialize" });
+		await send(view, "", {
+			jsonrpc: "2.0",
+			method: "ui/notifications/initialized",
+		});
+		await mount("fr");
+		const changes = posted.filter(
+			(p) => p.data.method === "ui/notifications/host-context-changed",
+		);
+		expect(changes.at(-1)?.data.params).toEqual({
+			theme: "light",
+			locale: "fr",
+		});
 	});
 });
 

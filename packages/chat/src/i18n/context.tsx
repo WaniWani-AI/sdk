@@ -145,7 +145,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 interface I18nContextValue {
+	/** The language of the chat's own text, one of the catalogs. */
 	locale: Locale;
+	/** The locale the page set on the chat, as written. Unset when it set none. */
+	pageLocale?: string;
 	t: Messages;
 	/**
 	 * `true` once the locale has been resolved against the runtime
@@ -217,10 +220,11 @@ export function I18nProvider({
 		const catalog = catalogs[resolved] ?? catalogs[DEFAULT_LOCALE];
 		return {
 			locale: resolved,
+			pageLocale: locale || undefined,
 			t: mergeMessages(catalog, resolveMessageOverrides(messages, resolved)),
 			ready,
 		};
-	}, [resolved, messages, ready]);
+	}, [resolved, locale, messages, ready]);
 
 	return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
