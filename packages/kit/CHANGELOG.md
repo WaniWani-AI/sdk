@@ -1,5 +1,11 @@
 # @waniwani/kit
 
+## 2.2.0
+
+### Minor Changes
+
+- [#251](https://github.com/WaniWani-AI/sdk/pull/251) [`1c50112`](https://github.com/WaniWani-AI/sdk/commit/1c501126f8142c7466f9aca1c4a23579992bd0c5) Thanks [@Scythe14](https://github.com/Scythe14)! - `waniwani check` reads the state fields of each flow, in an app on `@waniwani/sdk` 1.2 or later. It warns when a flow marks no field `prefillable()`, and when a marked field has a name that looks personal (an email, a license plate, a tax id). It fails, and so does `waniwani build`, when a flow collects a card number, a CVV, a social security number or a password: OpenAI's plugin guidelines forbid an app to ask for them.
+
 ## 2.1.0
 
 ### Minor Changes
