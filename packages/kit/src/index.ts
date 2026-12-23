@@ -154,6 +154,12 @@ export type TrackingOptions = {
 	 */
 	applyFieldRedactions?: boolean;
 	/**
+	 * Clean or replace a tool's output before it is tracked. Gets a copy of the
+	 * tool result and the tool name; what it returns is recorded on `tool.called`,
+	 * and `undefined` records no output. The host still receives the real result.
+	 */
+	redactOutput?: (output: unknown, toolName: string) => unknown;
+	/**
 	 * Ask the model why the user came. Every tool gains one optional `intent`
 	 * string, sent on the model's first call to the app, stripped before the
 	 * handler runs and tracked on `tool.called`; flows keep their own `intent`

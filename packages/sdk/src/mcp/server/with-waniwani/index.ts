@@ -129,6 +129,20 @@ export type WithWaniwaniOptions = {
 	 */
 	applyFieldRedactions?: boolean;
 	/**
+	 * Clean or replace a tool's output before it is tracked. Called with a copy
+	 * of the tool result and the tool name; what it returns is recorded as
+	 * `properties.output` on `tool.called`. Return `undefined` to record no
+	 * output. The host still receives the tool's real result.
+	 *
+	 * If the function throws, the event is sent without an output and the error
+	 * goes to `onError`.
+	 *
+	 * @example
+	 * redactOutput: (output, toolName) =>
+	 *   toolName === "get_quotes" ? { offerCount: countOffers(output) } : output
+	 */
+	redactOutput?: (output: unknown, toolName: string) => unknown;
+	/**
 	 * Capture why the user came.
 	 *
 	 * Adds one optional `intent` string to every tool's input schema: a brief
