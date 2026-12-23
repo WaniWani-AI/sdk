@@ -54,6 +54,26 @@ ${globals(serverUrl)}
 }
 
 /**
+ * The module served at an earlier build's bundle URL: it imports the widget's
+ * current bundle, `file`, from the same folder. It does not carry the bundle's
+ * code, and a redirect would not do either. The bundle's own chunks import it
+ * by its current name, and a browser keys modules by the URL it asked for, so
+ * the widget would run twice.
+ *
+ * The bundle reads `window.waniwani`, which a page written by kit 1.x does not
+ * set. The module fills it in as `globals` above does, with the server URL its
+ * own URL starts with.
+ */
+export function currentBundleModule(file: string): string {
+	return `window.waniwani ??= {
+  hostType: "mcp-app",
+  serverUrl: import.meta.url.slice(0, import.meta.url.lastIndexOf("/assets/assets/")),
+};
+await import(${JSON.stringify(`./${file}`)});
+`;
+}
+
+/**
  * In development the bundle comes from the Vite server inside the app's own
  * Express server, with React Fast Refresh installed before it.
  */

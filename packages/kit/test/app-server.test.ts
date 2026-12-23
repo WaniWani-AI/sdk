@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { defineWidget } from "../src/index.ts";
 import { AppServer } from "../src/runtime/app-server.ts";
+import { productionHtml } from "../src/runtime/html.ts";
 import { registerApp } from "../src/server.ts";
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
@@ -29,15 +30,24 @@ const open: Server[] = [];
 beforeAll(() => {
 	process.env.NODE_ENV = "production";
 	process.env.VERCEL = "1";
-	// A production build of one widget: the server reads the manifest beside
+	// A production build of two widgets: the server reads the manifest beside
 	// its entry script, `dist/server.js`.
 	const dist = join(mkdtempSync(join(tmpdir(), "app-server-")), "dist");
 	mkdirSync(join(dist, "assets", ".vite"), { recursive: true });
+	mkdirSync(join(dist, "assets", "assets"));
 	writeFileSync(join(dist, "server.js"), "");
+	writeFileSync(join(dist, "assets", "assets", "quote-abc12345.js"), "// current quote");
+	writeFileSync(join(dist, "assets", "assets", "style-def67890.css"), "/* current style */");
 	writeFileSync(
 		join(dist, "assets", ".vite", "manifest.json"),
 		JSON.stringify({
 			"src/views/quote.tsx": { file: "assets/quote-abc12345.js", name: "quote", isEntry: true },
+			"src/views/quote-detail.tsx": {
+				file: "assets/quote-detail-abc12345.js",
+				name: "quote-detail",
+				isEntry: true,
+			},
+			"modal-provider.js": { file: "assets/modal-provider-abc12345.js", name: "modal-provider" },
 			"style.css": { file: "assets/style-def67890.css" },
 		}),
 	);
@@ -190,5 +200,109 @@ describe("widget domain", () => {
 		expect(listed.body.result.resources[0].uri).toMatch(/\?v=[0-9a-f]{8}$/);
 		const read = await rpc(origin, "resources/read", { uri: listed.body.result.resources[0].uri });
 		expect(read.body.result.contents[0].text).toContain("/assets/assets/quote-abc12345.js");
+	});
+});
+
+describe("a widget page from an earlier build", () => {
+	/** The bundle and stylesheet URLs a page loads. */
+	function links(html: string): { script: string; style: string } {
+		return {
+			script: /import\('([^']+)'\)/.exec(html)?.[1] as string,
+			style: /<link[^>]+href="([^"]+)"/.exec(html)?.[1] as string,
+		};
+	}
+
+	/** The module at `url`, run with `window` as the page left it and its imports recorded. */
+	async function runModule(
+		url: string,
+		code: string,
+		window: Record<string, unknown>,
+	): Promise<string[]> {
+		const imported: string[] = [];
+		const body = code.replaceAll("import.meta.url", "url").replaceAll("import(", "load(");
+		const run = new Function("window", "url", "load", `return (async () => {${body}})()`);
+		await run(window, url, async (specifier: string) => imported.push(specifier));
+		return imported;
+	}
+
+	const get = (url: string) =>
+		fetch(url, { headers: { Origin: "https://host.example" }, redirect: "manual" });
+
+	test("its bundle URL loads the widget's current bundle", async () => {
+		const origin = await serve({});
+		const { script } = links(
+			productionHtml({
+				serverUrl: origin,
+				// A Vite hash can hold a dash.
+				viewFile: "assets/quote-Zz-9_x-1.js",
+				styleFile: "assets/style-Zz-9_x-1.css",
+			}),
+		);
+		const response = await get(script);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toStartWith("text/javascript");
+		expect(response.headers.get("access-control-allow-origin")).toBe("*");
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		// An import, not the bundle's code: the bundle's own chunks import it by its
+		// current name, and a second URL for it would be a second copy of the widget.
+		const waniwani = { hostType: "mcp-app", serverUrl: origin };
+		const window = { waniwani };
+		const [specifier, ...rest] = await runModule(script, await response.text(), window);
+		expect(rest).toEqual([]);
+		expect(window.waniwani).toBe(waniwani);
+		const current = await get(new URL(specifier as string, script).href);
+		expect(await current.text()).toBe("// current quote");
+	});
+
+	test("a kit 1 page, which has no window.waniwani, gets one", async () => {
+		const origin = await serve({});
+		const code = await (await get(`${origin}/assets/assets/quote-old12345.js`)).text();
+		// The public URL, with the path prefix a proxy mounted the server under.
+		for (const serverUrl of ["https://app.example", "https://app.example/v1"]) {
+			const window: Record<string, unknown> = {};
+			const url = `${serverUrl}/assets/assets/quote-old12345.js`;
+			expect(await runModule(url, code, window)).toEqual(["./quote-abc12345.js"]);
+			expect(window.waniwani).toEqual({ hostType: "mcp-app", serverUrl });
+		}
+	});
+
+	test("its stylesheet URL redirects to the current stylesheet", async () => {
+		const origin = await serve({});
+		const old = `${origin}/assets/assets/style-old67890.css`;
+		const response = await get(old);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("access-control-allow-origin")).toBe("*");
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		// Relative, so it holds under a proxy's path prefix.
+		expect(response.headers.get("location")).toBe("./style-def67890.css");
+		expect(await (await fetch(old)).text()).toBe("/* current style */");
+	});
+
+	test("a widget whose name starts with another's gets its own bundle", async () => {
+		const origin = await serve({});
+		const response = await get(`${origin}/assets/assets/quote-detail-old12345.js`);
+		expect(await response.text()).toContain("./quote-detail-abc12345.js");
+	});
+
+	test("current files are served as they are", async () => {
+		const origin = await serve({});
+		const response = await get(`${origin}/assets/assets/quote-abc12345.js`);
+		expect(await response.text()).toBe("// current quote");
+	});
+
+	test("anything but an earlier entry of a current widget is a 404", async () => {
+		const origin = await serve({});
+		for (const file of [
+			"assets/removed-old12345.js",
+			"assets/modal-provider-old12345.js",
+			"assets/quote.js",
+			"assets/quote-old12345.css",
+			"assets/quote-old12345.js.map",
+			"quote-old12345.js",
+			// In the manifest with no file behind it: an import of itself would never settle.
+			"assets/quote-detail-abc12345.js",
+		]) {
+			expect((await get(`${origin}/assets/${file}`)).status).toBe(404);
+		}
 	});
 });

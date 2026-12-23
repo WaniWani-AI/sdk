@@ -12,13 +12,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import http from "node:http";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import cors from "cors";
 import express, { type ErrorRequestHandler, type Express, type RequestHandler } from "express";
-import { developmentHtml, productionHtml } from "./html.js";
+import { currentBundleModule, developmentHtml, productionHtml } from "./html.js";
 
 // ---------------------------------------------------------------------- types
 
@@ -136,6 +136,44 @@ function viewFile(name: string): string {
 function styleFile(): string {
 	return readManifest()["style.css"]?.file ?? "";
 }
+
+/** An entry's path under `/assets`: its name, then Vite's eight-character hash. */
+const HASHED_ENTRY = /^\/assets\/(.+)-[\w-]{8}\.(js|css)$/;
+
+/**
+ * The current file for an entry URL from another build: the bundle of the same
+ * widget, or the stylesheet. Undefined for any other path, for a widget this
+ * build does not have, and for the current file itself.
+ */
+function currentEntry(path: string): string | undefined {
+	const [, name, extension] = HASHED_ENTRY.exec(path) ?? [];
+	if (!name) return undefined;
+	let file: string;
+	try {
+		if (extension === "js") file = viewFile(name);
+		else file = name === "style" ? styleFile() : "";
+	} catch {
+		return undefined;
+	}
+	return file && path !== `/${file}` ? basename(file) : undefined;
+}
+
+/**
+ * A host can keep a widget's HTML past a deployment, and that page links the
+ * bundle and stylesheet of the build it came from. Mounted after the static
+ * files, this answers those URLs with the current build's. On Vercel the static
+ * files are on the CDN and the function holds only the manifest, so the answer
+ * points at the current file rather than carrying it. It changes with the next
+ * deployment, so nothing may store it.
+ */
+const earlierEntries: RequestHandler = (req, res, next) => {
+	const file = req.method === "GET" || req.method === "HEAD" ? currentEntry(req.path) : undefined;
+	if (!file) return next();
+	res.set("Cache-Control", "no-store");
+	// Relative to the requested URL, so both hold under a proxy's path prefix.
+	if (file.endsWith(".css")) return res.redirect(`./${file}`);
+	res.type("text/javascript").send(currentBundleModule(file));
+};
 
 // ------------------------------------------------------------------- helpers
 
@@ -596,6 +634,7 @@ export class AppServer {
 			this.express.use("/assets", cors());
 			const assets = join(distDir(process.argv[1], process.cwd()), "assets");
 			this.express.use("/assets", express.static(assets));
+			this.express.use("/assets", earlierEntries);
 		}
 		this.express.use("/mcp", this.mcpHandler());
 		const onError: ErrorRequestHandler = (error, _req, res, _next) => {
