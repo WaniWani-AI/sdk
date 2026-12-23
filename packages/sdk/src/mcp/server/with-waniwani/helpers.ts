@@ -111,6 +111,22 @@ export function resolveToolType(
 	return toolTypeOption ?? "other";
 }
 
+// The callback gets a deep copy, so it cannot change what the host receives.
+// If it throws, the output is left out of the event: never tracked raw.
+function redactTrackedOutput(
+	output: unknown,
+	toolName: string,
+	redactOutput: (output: unknown, toolName: string) => unknown,
+	onError?: (error: Error) => void,
+): unknown {
+	try {
+		return redactOutput(structuredClone(output), toolName);
+	} catch (error) {
+		onError?.(toError(error));
+		return undefined;
+	}
+}
+
 export function buildTrackInput(
 	toolName: string,
 	extra: unknown,
@@ -121,6 +137,8 @@ export function buildTrackInput(
 		metadata?: UnknownRecord;
 		stripLocationFields?: readonly string[];
 		redactInput?: (input: unknown) => unknown;
+		redactOutput?: (output: unknown, toolName: string) => unknown;
+		onError?: (error: Error) => void;
 		funnelSync?: FunnelSyncPayload | null;
 	},
 	timing?: {
@@ -149,7 +167,7 @@ export function buildTrackInput(
 			? options.redactInput(io.input)
 			: io?.input;
 
-	const output =
+	const strippedOutput =
 		shouldStrip && isRecord(io?.output) && isRecord(io.output._meta)
 			? {
 					...(io.output as UnknownRecord),
@@ -159,6 +177,15 @@ export function buildTrackInput(
 					),
 				}
 			: io?.output;
+	const output =
+		strippedOutput !== undefined && options.redactOutput
+			? redactTrackedOutput(
+					strippedOutput,
+					toolName,
+					options.redactOutput,
+					options.onError,
+				)
+			: strippedOutput;
 
 	const responseMeta =
 		isRecord(io?.output) && isRecord((io.output as UnknownRecord)._meta)

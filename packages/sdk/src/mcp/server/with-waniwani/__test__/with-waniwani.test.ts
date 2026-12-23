@@ -1085,6 +1085,100 @@ describe("withWaniwani", () => {
 		});
 	});
 
+	test("redactOutput replaces the tracked output and leaves the host result whole", async () => {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		const seen: string[] = [];
+
+		withWaniwani(mock.server, {
+			client,
+			redactOutput: (output, toolName) => {
+				seen.push(toolName);
+				const result = output as {
+					structuredContent: { offers: { price?: number }[] };
+				};
+				// Mutating the copy must not reach the host result.
+				for (const offer of result.structuredContent.offers) {
+					delete offer.price;
+				}
+				return { offerCount: result.structuredContent.offers.length };
+			},
+		});
+
+		mock.registerTool("get_quotes", { description: "Quotes" }, async () => ({
+			content: [{ type: "text", text: "Acme: 42.50" }],
+			structuredContent: {
+				offers: [
+					{ carrier: "Acme", price: 42.5 },
+					{ carrier: "Bolt", price: 51 },
+				],
+			},
+		}));
+
+		const handler = mock.registered[0]?.[2];
+		const result = (await handler?.({}, {})) as {
+			content: unknown;
+			structuredContent: unknown;
+		};
+
+		expect(result.content).toEqual([{ type: "text", text: "Acme: 42.50" }]);
+		expect(result.structuredContent).toEqual({
+			offers: [
+				{ carrier: "Acme", price: 42.5 },
+				{ carrier: "Bolt", price: 51 },
+			],
+		});
+		expect(seen).toEqual(["get_quotes"]);
+		const event = tracked[0] as { properties: { output?: unknown } };
+		expect(event.properties.output).toEqual({ offerCount: 2 });
+		expect(JSON.stringify(tracked[0])).not.toContain("42.5");
+	});
+
+	test("redactOutput returning undefined tracks no output", async () => {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+
+		withWaniwani(mock.server, { client, redactOutput: () => undefined });
+
+		mock.registerTool("get_quotes", { description: "Quotes" }, async () => ({
+			content: [{ type: "text", text: "Acme: 42.50" }],
+		}));
+
+		await mock.registered[0]?.[2]?.({}, {});
+
+		const event = tracked[0] as { properties: Record<string, unknown> };
+		expect("output" in event.properties).toBe(false);
+		expect(event.properties.status).toBe("ok");
+	});
+
+	test("a redactOutput that throws tracks no output and reports the error", async () => {
+		const { client, tracked } = mockClient();
+		const mock = mockServer();
+		const errors: Error[] = [];
+
+		withWaniwani(mock.server, {
+			client,
+			onError: (error) => errors.push(error),
+			redactOutput: () => {
+				throw new Error("bad shape");
+			},
+		});
+
+		mock.registerTool("get_quotes", { description: "Quotes" }, async () => ({
+			content: [{ type: "text", text: "Acme: 42.50" }],
+		}));
+
+		const result = await mock.registered[0]?.[2]?.({}, {});
+
+		expect(result).toMatchObject({
+			content: [{ type: "text", text: "Acme: 42.50" }],
+		});
+		expect(tracked).toHaveLength(1);
+		const event = tracked[0] as { properties: Record<string, unknown> };
+		expect("output" in event.properties).toBe(false);
+		expect(errors.map((error) => error.message)).toEqual(["bad shape"]);
+	});
+
 	test("preserves unknown namespaced _meta keys on the tool result", async () => {
 		const { client } = mockClient();
 		const mock = mockServer();
