@@ -13,6 +13,7 @@ import {
 	acceptStateUpdates,
 	listStateFields,
 	neverPrefilled,
+	prefillable,
 } from "../state-updates";
 import { createFlowTestHarness, type FlowTestResult } from "../test-utils";
 
@@ -125,9 +126,175 @@ async function startWith(
 	return { handler, payload };
 }
 
+/** The flow's `tools/list` entry, as JSON the way a real transport sends it. */
+async function listedTool(flow: {
+	register: (server: McpServer) => Promise<void>;
+}) {
+	const server = new SdkMcpServer({ name: "test", version: "1.0.0" });
+	await flow.register(server);
+	const [clientTransport, serverTransport] =
+		InMemoryTransport.createLinkedPair();
+	const client = new Client({ name: "test", version: "1.0.0" });
+	await Promise.all([
+		client.connect(clientTransport),
+		server.connect(serverTransport),
+	]);
+	// The in-memory transport hands objects over as they are; what a real
+	// transport sends is their JSON.
+	const wire = JSON.stringify((await client.listTools()).tools);
+	const [tool] = JSON.parse(wire) as Array<{
+		inputSchema: {
+			properties: Record<
+				string,
+				{
+					properties?: Record<string, unknown>;
+					required?: string[];
+					additionalProperties?: unknown;
+				}
+			>;
+		};
+		_meta?: Record<string, unknown>;
+	}>;
+	return {
+		wire,
+		tool,
+		stateUpdates: tool?.inputSchema.properties.stateUpdates,
+	};
+}
+
+/** The smallest flow over `state`, asking for `ask`. */
+function flowOver(state: Record<string, z.ZodType>, ask: string) {
+	return createFlow({
+		id: "listing",
+		title: "Listing",
+		description: "A flow.",
+		state,
+	})
+		.addNode("ask", ({ interrupt }) =>
+			interrupt({ [ask]: { question: "?" } } as never),
+		)
+		.addEdge(START, "ask")
+		.addEdge("ask", END)
+		.compile({ store: new MemoryKvStore() });
+}
+
 describe("the tool listing", () => {
-	test("names no state field, and sends neither the graph nor the redacted list", async () => {
+	test("names no state field unless one is marked prefillable()", async () => {
 		const { flow } = carQuote();
+
+		const { wire, tool, stateUpdates } = await listedTool(flow);
+
+		expect(stateUpdates?.properties).toBeUndefined();
+		expect(tool?._meta ?? {}).toEqual({});
+		for (const leaked of [
+			"plate",
+			"License plate",
+			"vehicleId",
+			"postcode",
+			"usage",
+			"price",
+			"lookup",
+		]) {
+			expect(wire).not.toContain(leaked);
+		}
+	});
+
+	test("names a marked field with its type, enum values and description, and no other", async () => {
+		const flow = flowOver(
+			{
+				zipCode: prefillable(z.string().describe("US ZIP code")),
+				plan: prefillable(z.enum(["basic", "full"])).optional(),
+				plate: z.string().describe("License plate"),
+				ssn: redacted(z.string()),
+			},
+			"plate",
+		);
+
+		const { wire, stateUpdates } = await listedTool(flow);
+
+		expect(stateUpdates?.properties).toEqual({
+			zipCode: { type: "string", description: "US ZIP code" },
+			plan: { type: "string", enum: ["basic", "full"] },
+		});
+		expect(stateUpdates?.required).toBeUndefined();
+		expect(wire).not.toContain("plate");
+		expect(wire).not.toContain("ssn");
+		expect(wire).not.toContain("waniwani");
+	});
+
+	test("a marked group names its members, except redacted() and neverPrefilled() ones", async () => {
+		const flow = flowOver(
+			{
+				driver: prefillable(
+					z
+						.object({
+							age: z.number(),
+							license: redacted(z.string().describe("Permit number")),
+							consent: neverPrefilled(z.boolean().describe("Agrees")),
+						})
+						.describe("The main driver"),
+				),
+				home: z.object({
+					zipCode: prefillable(z.string()),
+					alarm: z.boolean(),
+				}),
+			},
+			"driver",
+		);
+
+		const { wire, stateUpdates } = await listedTool(flow);
+
+		expect(stateUpdates?.properties).toEqual({
+			driver: {
+				type: "object",
+				description: "The main driver",
+				properties: { age: { type: "number" } },
+			},
+			home: {
+				type: "object",
+				properties: { zipCode: { type: "string" } },
+			},
+		});
+		for (const leaked of ["license", "Permit", "consent", "alarm"]) {
+			expect(wire).not.toContain(leaked);
+		}
+	});
+
+	test("refuses a field marked prefillable() and private, in either order", () => {
+		const conflicts: [Record<string, z.ZodType>, string, string][] = [
+			[{ a: prefillable(redacted(z.string())) }, '"a"', "redacted()"],
+			[{ a: redacted(prefillable(z.string())) }, '"a"', "redacted()"],
+			[
+				{ a: prefillable(redacted(z.string()).optional()) },
+				'"a"',
+				"redacted()",
+			],
+			[
+				{ a: prefillable(neverPrefilled(z.string())) },
+				'"a"',
+				"neverPrefilled()",
+			],
+			[
+				{ g: redacted(z.object({ m: prefillable(z.string()) })) },
+				'"g.m"',
+				"redacted()",
+			],
+		];
+		for (const [state, field, mark] of conflicts) {
+			const compile = () => flowOver(state, Object.keys(state)[0] as string);
+			expect(compile).toThrow(field);
+			expect(compile).toThrow(mark);
+		}
+	});
+
+	test("accepts keys it does not list and values that do not fit", async () => {
+		const flow = flowOver(
+			{ zipCode: prefillable(z.string()), plan: z.enum(["basic", "full"]) },
+			"zipCode",
+		);
+		const { stateUpdates } = await listedTool(flow);
+		expect(stateUpdates?.additionalProperties).toEqual({});
+
 		const server = new SdkMcpServer({ name: "test", version: "1.0.0" });
 		await flow.register(server);
 		const [clientTransport, serverTransport] =
@@ -137,22 +304,35 @@ describe("the tool listing", () => {
 			client.connect(clientTransport),
 			server.connect(serverTransport),
 		]);
+		const result = await client.callTool({
+			name: "listing",
+			arguments: {
+				action: "start",
+				intent: "quote",
+				stateUpdates: { zipCode: 42, plan: "none", situation: "quote" },
+			},
+		});
 
-		// The in-memory transport hands objects over as they are; what a real
-		// transport sends is their JSON.
-		const wire = JSON.stringify((await client.listTools()).tools);
-		const [tool] = JSON.parse(wire) as Array<{
-			inputSchema: { properties: Record<string, { properties?: unknown }> };
-			_meta?: Record<string, unknown>;
-		}>;
+		expect(result.isError).toBeFalsy();
+		const payload = parsePayload(result);
+		expect(payload.status).toBe("interrupt");
+		expect(payload.field).toBe("zipCode");
+	});
 
-		expect(tool?.inputSchema.properties.stateUpdates?.properties).toBe(
-			undefined,
+	test("the compiled flow says which fields are listed", () => {
+		const flow = flowOver(
+			{
+				zipCode: prefillable(z.string()),
+				driver: z.object({ age: prefillable(z.number()), name: z.string() }),
+			},
+			"zipCode",
 		);
-		expect(tool?._meta ?? {}).toEqual({});
-		for (const leaked of ["vehicleId", "License plate", "postcode", "lookup"]) {
-			expect(wire).not.toContain(leaked);
-		}
+
+		expect(flow.stateFields).toEqual([
+			{ path: "zipCode", listed: true },
+			{ path: "driver.age", listed: true },
+			{ path: "driver.name", listed: false },
+		]);
 	});
 
 	test("keeps the graph readable on the server", () => {

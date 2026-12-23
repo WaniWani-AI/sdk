@@ -91,6 +91,15 @@ Drop the `{ store }` argument once `WANIWANI_API_KEY` is set and flow state move
 With neither a store nor a key, `.compile()` throws and tells you how to fix it. There is no silent
 fallback.
 
+## What the model sees of a flow's state
+
+The public tool listing names a state field only when you wrap it in `prefillable(schema)` (SDK 1.2).
+Mark the 2 to 4 fields a user often states in the first message (postcode, plan, age band, `locale`).
+Never mark a personal identifier or a computed value: app directory reviewers read the listing.
+Keep a price or a lookup id out of `state` completely. For the user's language, declare
+`locale: prefillable(z.enum([...]))` and read `state.locale ?? "en"`. The rules are in Step 3 of
+`scripts/create-flow.md`.
+
 ## Removed surfaces
 
 Moved in 1.0.0: the chat widget left `@waniwani/sdk`. `@waniwani/sdk/chat` and

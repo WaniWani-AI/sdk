@@ -44,13 +44,22 @@ import { deepMerge } from "./nested";
 import { flowOutputSchema } from "./output-schema";
 import { buildNextStep } from "./protocol";
 import { collectRedactedStateFields } from "./redacted";
-import { acceptStateUpdates, addAskedFields } from "./state-updates";
+import {
+	acceptStateUpdates,
+	addAskedFields,
+	collectStateFields,
+	type FlowStateField,
+	stateUpdatesSchema,
+} from "./state-updates";
 
 // ============================================================================
 // Input schema
 // ============================================================================
 
-function buildInputSchema(config: { omitIntentPII?: boolean }) {
+function buildInputSchema(
+	config: { omitIntentPII?: boolean; state?: Record<string, z.ZodType> },
+	stateFields: readonly FlowStateField[],
+) {
 	const piiNote = config.omitIntentPII ? OMIT_PII_NOTE : "";
 
 	return {
@@ -71,15 +80,10 @@ function buildInputSchema(config: { omitIntentPII?: boolean }) {
 			.describe(
 				`Optional when action is "start". The situation that led the user here — the page they are on, what they were doing, or what triggered the request. Omitted when there is nothing genuinely relevant to report.${piiNote}`,
 			),
-		// Untyped on purpose: the listing names no state field. The session's
-		// first question or widget lists them in `fields`, and each question
-		// names its own (see `state-updates.ts`).
-		stateUpdates: z
-			.record(z.string(), z.unknown())
-			.optional()
-			.describe(
-				'Values for the flow\'s fields, keyed by the field names its responses give. For nested fields, use dot-paths like "driver.name".',
-			),
+		// Names only the fields marked `prefillable()`. The session's first
+		// question or widget lists the others in `fields`, and
+		// `acceptStateUpdates` judges each value (see `state-updates.ts`).
+		stateUpdates: stateUpdatesSchema(config.state, stateFields),
 		sessionId: z
 			.string()
 			.optional()
@@ -124,7 +128,8 @@ export function compileFlow<TState extends Record<string, unknown>>(
 	input: CompileInput<TState>,
 ): RegisteredFlow {
 	const { config, nodes, edges } = input;
-	const inputSchema = buildInputSchema(config);
+	const stateFields = collectStateFields(config.id, config.state);
+	const inputSchema = buildInputSchema(config, stateFields);
 	const flowGraph = extractFlowGraph(config, nodes, edges, input.nodeOptions);
 	// The description says what the tool is and nothing about what the
 	// assistant should do next. Operating instructions in a tool description
@@ -598,5 +603,6 @@ export function compileFlow<TState extends Record<string, unknown>>(
 		},
 		graph: input.graph,
 		flowGraph,
+		stateFields,
 	};
 }

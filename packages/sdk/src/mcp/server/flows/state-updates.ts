@@ -1,9 +1,10 @@
 /**
- * Which `stateUpdates` values a call may write, and the fields a run has asked.
+ * Which `stateUpdates` values a call may write, the fields a run has asked,
+ * and the fields the tool listing names.
  *
- * The tool listing names no state field. The session's first question or
- * widget lists them in `fields` (see `listStateFields`), and each question
- * names its own field again with a `fieldSchema`. A call may write:
+ * The session's first question or widget lists the flow's fields in `fields`
+ * (see `listStateFields`), and each question names its own field again with a
+ * `fieldSchema`. A call may write:
  *
  * - the answer to a field the run has asked, as sent;
  * - any other declared field, or member of a `z.object` group, whose value
@@ -11,20 +12,24 @@
  *   it, and a field no question asks (a classification the opener implies, a
  *   locale) can be set at all.
  *
+ * `tools/list` is a different audience: app directory reviewers read it, and
+ * they reject listings over sensitive field names. It names a field only when
+ * the author marks it `prefillable()` (see `stateUpdatesSchema`).
+ *
  * A field marked `neverPrefilled()` takes a value only once the run has asked
  * it, and `fields` leaves it out: a consent, an attestation, a widget pick
  * that must happen on screen.
  *
- * Every other state field is listed and writable. A value the conversation
+ * Every other state field is in `fields` and writable. A value the conversation
  * must never set (a lookup id, a price the user must not choose) stays out of
  * `state`: the node that needs it computes it, or keeps it in a server-side
  * store keyed by `ctx.sessionId`.
  */
 
-import type { z } from "zod";
+import { z } from "zod";
 import type { FieldSchemaInfo, FlowContent } from "./@types";
-import { hasFieldMark, markField } from "./field-marks";
-import { introspectField } from "./field-schema";
+import { hasFieldMark, hasFieldMarkWithin, markField } from "./field-marks";
+import { introspectField, resolveFieldZodType } from "./field-schema";
 import { expandDotPaths, getObjectShape, isRecord } from "./nested";
 
 type StateSchema = Record<string, z.ZodType>;
@@ -45,7 +50,29 @@ export function neverPrefilled<T extends z.ZodType>(schema: T): T {
 	return markField(schema, "neverPrefilled");
 }
 
-function isPrefillable(schema: z.ZodType): boolean {
+/**
+ * Name a state field in the flow's tool listing (`tools/list`), so the model
+ * knows it before its first call and can send what the user's first message
+ * already says. Without it the model learns the field names from the flow's
+ * first response.
+ *
+ * ```ts
+ * zipCode: prefillable(z.string().describe("US ZIP code of the home")),
+ * ```
+ *
+ * The listing is public: app directory reviewers read it. Mark the few fields a
+ * user states up front (a postcode, a plan, a language), and never a personal
+ * identifier or a value the flow computes. On a `z.object` group it names every
+ * member except those marked `redacted()` or `neverPrefilled()`.
+ *
+ * `compile()` throws when the same field is also `redacted()` or
+ * `neverPrefilled()`.
+ */
+export function prefillable<T extends z.ZodType>(schema: T): T {
+	return markField(schema, "prefillable");
+}
+
+function takesPrefill(schema: z.ZodType): boolean {
 	return !hasFieldMark(schema, "neverPrefilled");
 }
 
@@ -81,7 +108,7 @@ export function listStateFields(
 ): Record<string, FieldSchemaInfo> | undefined {
 	const listed: Record<string, FieldSchemaInfo> = {};
 	for (const [key, schema] of Object.entries(stateSchema ?? {})) {
-		if (!isPrefillable(schema)) {
+		if (!takesPrefill(schema)) {
 			continue;
 		}
 		const shape = getObjectShape(schema);
@@ -90,12 +117,150 @@ export function listStateFields(
 			continue;
 		}
 		for (const [member, memberSchema] of Object.entries(shape)) {
-			if (isPrefillable(memberSchema)) {
+			if (takesPrefill(memberSchema)) {
 				listed[`${key}.${member}`] = introspectField(memberSchema);
 			}
 		}
 	}
 	return Object.keys(listed).length > 0 ? listed : undefined;
+}
+
+/** One field of a flow, and whether the tool listing names it. */
+export type FlowStateField = {
+	/** Field name, or a dot-path for a member of a `z.object` group. */
+	path: string;
+	listed: boolean;
+};
+
+const KEPT_PRIVATE = ["redacted", "neverPrefilled"] as const;
+
+/**
+ * Every state field, with whether `tools/list` names it. Throws on a field that
+ * is marked `prefillable()` and also marked to stay private, whichever of the
+ * two sits on its group.
+ */
+export function collectStateFields(
+	flowId: string,
+	stateSchema: StateSchema | undefined,
+): FlowStateField[] {
+	const assertListable = (path: string, schemas: z.ZodType[]) => {
+		for (const mark of KEPT_PRIVATE) {
+			if (schemas.some((schema) => hasFieldMarkWithin(schema, mark))) {
+				throw new Error(
+					`[waniwani] createFlow "${flowId}": state field "${path}" is marked both prefillable() and ${mark}(). ` +
+						`prefillable() names the field in the public tool listing. Remove one of the two.`,
+				);
+			}
+		}
+	};
+
+	const fields: FlowStateField[] = [];
+	for (const [key, schema] of Object.entries(stateSchema ?? {})) {
+		const marked = hasFieldMarkWithin(schema, "prefillable");
+		if (marked) {
+			assertListable(key, [schema]);
+		}
+		const shape = getObjectShape(schema);
+		if (!shape) {
+			fields.push({ path: key, listed: marked });
+			continue;
+		}
+		for (const [member, memberSchema] of Object.entries(shape)) {
+			const path = `${key}.${member}`;
+			const memberMarked = hasFieldMarkWithin(memberSchema, "prefillable");
+			if (memberMarked) {
+				assertListable(path, [schema, memberSchema]);
+			}
+			const keptPrivate = KEPT_PRIVATE.some((mark) =>
+				hasFieldMarkWithin(memberSchema, mark),
+			);
+			fields.push({ path, listed: memberMarked || (marked && !keptPrivate) });
+		}
+	}
+	return fields;
+}
+
+/** One field's JSON Schema in the listing, from its `FieldSchemaInfo`. */
+function listedField(info: FieldSchemaInfo): Record<string, unknown> {
+	return {
+		...(info.type === "enum"
+			? { type: "string", enum: info.values }
+			: info.type === "unknown"
+				? {}
+				: { type: info.type }),
+		...(info.description ? { description: info.description } : {}),
+	};
+}
+
+/**
+ * A property that lists as `jsonSchema` in `tools/list` and accepts any value
+ * when the MCP server parses the call. Zod copies `.meta()` into the JSON
+ * Schema it emits, so the model sees each field's type and enum values, while
+ * the call never fails on a value that does not fit: `acceptStateUpdates`
+ * judges each value on its own and drops the ones that fail.
+ */
+function listedProperty(jsonSchema: Record<string, unknown>): z.ZodType {
+	return z.unknown().optional().meta(jsonSchema);
+}
+
+/**
+ * The `stateUpdates` parameter of the flow tool. It names the `listed` fields
+ * as optional properties with their type, enum values and description, and a
+ * member of a `z.object` group sits under its group. Any other key is accepted:
+ * the flow's responses name the rest of its fields. A flow that lists no field
+ * gets a plain record.
+ */
+export function stateUpdatesSchema(
+	stateSchema: StateSchema | undefined,
+	fields: readonly FlowStateField[],
+): z.ZodType<Record<string, unknown> | undefined> {
+	const properties: Record<string, Record<string, unknown>> = {};
+	for (const { path, listed } of fields) {
+		const schema = listed ? resolveFieldZodType(stateSchema, path) : undefined;
+		if (!schema) {
+			continue;
+		}
+		const jsonSchema = listedField(introspectField(schema));
+		const dot = path.indexOf(".");
+		if (dot === -1) {
+			properties[path] = jsonSchema;
+			continue;
+		}
+		const group = path.slice(0, dot);
+		if (!properties[group]) {
+			const description = stateSchema?.[group]?.description;
+			properties[group] = {
+				type: "object",
+				...(description ? { description } : {}),
+				properties: {},
+			};
+		}
+		const members = properties[group].properties as Record<string, unknown>;
+		members[path.slice(dot + 1)] = jsonSchema;
+	}
+
+	if (Object.keys(properties).length === 0) {
+		return z
+			.record(z.string(), z.unknown())
+			.optional()
+			.describe(
+				'Values for the flow\'s fields, keyed by the field names its responses give. For nested fields, use dot-paths like "driver.name".',
+			);
+	}
+	return z
+		.object(
+			Object.fromEntries(
+				Object.entries(properties).map(([key, jsonSchema]) => [
+					key,
+					listedProperty(jsonSchema),
+				]),
+			),
+		)
+		.catchall(z.unknown())
+		.optional()
+		.describe(
+			"Values for the flow's fields that the user has stated. The properties below are known from the start; the flow's responses name its other fields, which go here under those names. For nested fields, use dot-paths like \"driver.name\".",
+		);
 }
 
 async function prefills(
@@ -104,7 +269,7 @@ async function prefills(
 ): Promise<boolean> {
 	return (
 		schema !== undefined &&
-		isPrefillable(schema) &&
+		takesPrefill(schema) &&
 		(await schema.safeParseAsync(value)).success
 	);
 }
@@ -154,7 +319,7 @@ export async function acceptStateUpdates({
 		for (const [member, memberValue] of Object.entries(value)) {
 			if (
 				askedSet.has(`${key}.${member}`) ||
-				(isPrefillable(schema) &&
+				(takesPrefill(schema) &&
 					(await prefills(declared(member, shape), memberValue)))
 			) {
 				members[member] = memberValue;

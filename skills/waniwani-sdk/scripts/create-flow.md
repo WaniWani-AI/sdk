@@ -69,11 +69,13 @@ Does this look right?
 
 Create the Zod state schema from the identified fields. Rules:
 
-- Every piece of data the flow collects or computes is a state field
+- Every piece of data the flow collects is a state field
 - Use `.describe()` on every field -- this is what the AI sees
 - Use `z.enum()` for fields with a fixed set of options
 - Use `z.object()` to group related fields (e.g., `driver: { name, license }`)
-- Include computed/derived fields too (e.g., `breedId` from a validation lookup)
+- Keep a price, a lookup id or any other value the user must not choose **out of `state`**: the model can write every state field. Compute it in the node that needs it, or store it on your server keyed by `ctx.sessionId`. Wrap a harmless computed field that later nodes read in `neverPrefilled(schema)`
+- Wrap a consent, an attestation, or a widget pick that must happen on screen in `neverPrefilled(schema)`
+- Never collect card numbers, social security numbers, passwords or health records in chat: app directories forbid it
 
 ```typescript
 state: {
@@ -83,6 +85,28 @@ state: {
   useCase: z.string().describe("Primary use case for the product"),
 }
 ```
+
+### Mark the fields the model may fill on its first call
+
+The tool listing names no state field by default. The model then guesses the names on its first call, and an answer the user already gave can be lost. Mark the **2 to 4 fields a user often states in the first message** with `prefillable()`:
+
+```typescript
+import { prefillable } from "@waniwani/sdk/mcp";
+
+state: {
+  locale: prefillable(z.enum(["en", "fr"]).describe("Language the user writes in")),
+  companySize: prefillable(z.enum(["1-10", "11-50", "51-200", "200+"]).describe("Company size")),
+  email: z.string().describe("Work email address"), // personal: not marked
+}
+```
+
+- **Mark**: a postcode, a plan or product, an age band, a company size, the language.
+- **Never mark**: a name, email, phone, address, license plate, tax id, or any computed value. The listing is public, app directory reviewers read it, and a sensitive field name can fail the review.
+- An unmarked field still works: the flow asks for it, and the model learns its name from the flow's first response.
+- `prefillable()` cannot be combined with `redacted()` or `neverPrefilled()` on one field: `.compile()` throws.
+- `prefillable()` needs `@waniwani/sdk` 1.2 or later. In a kit app, `waniwani check` reports a flow with no marked field, a marked field that looks personal, and data an app may not collect.
+
+For the language, name the field `locale` and use a `z.enum`. The model sends the language the user writes in. It can leave the field empty, so read it as `state.locale ?? "en"`. The locale of the host is the language of its interface, which can differ from the conversation.
 
 ## Step 4: Design the Node Graph
 
@@ -213,3 +237,4 @@ With the flow working, add funnel events. Fetch the placement rules at [docs.wan
 - **Description too vague** -- "Handle user requests" is bad. "Qualify leads who want a demo" is good.
 - **Not exporting compiled flow** -- Export the result of `.compile()`, not the builder chain
 - **State fields missing .describe()** -- The AI needs descriptions to know what each field is for
+- **No `prefillable()` field** -- The model guesses field names on the first call and loses answers (see Step 3)
