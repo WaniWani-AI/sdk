@@ -1,5 +1,11 @@
 # @waniwani/chat
 
+## 1.11.1
+
+### Patch Changes
+
+- [#266](https://github.com/WaniWani-AI/sdk/pull/266) [`46d949d`](https://github.com/WaniWani-AI/sdk/commit/46d949dd1ae8fbc3ad40b70f55d927bb7ed92d0d) Thanks [@Scythe14](https://github.com/Scythe14)! - The chat sends the user's language to the widgets it shows, in the MCP Apps host context (`hostContext.locale`). It is the `locale` the page sets on the chat, or the browser's language. Before, the chat sent none, so `useUser().locale` was `en-US` for every visitor. A widget that formats or translates with it now follows the visitor's language.
+
 ## 1.11.0
 
 ### Minor Changes
