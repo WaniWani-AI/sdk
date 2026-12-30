@@ -32,6 +32,7 @@ import { splitPipeList } from "../embed/config";
 import { useWidgetEvents } from "../embed/widget-events-context";
 import { useCallTool } from "../hooks/use-call-tool";
 import { useChatEngine } from "../hooks/use-chat-engine";
+import { useConsentProp } from "../hooks/use-consent";
 import { useDocumentUpload } from "../hooks/use-document-upload";
 import { useMultiline } from "../hooks/use-multiline";
 import { useSuggestionRow } from "../hooks/use-suggestion-row";
@@ -72,7 +73,8 @@ import { Button } from "../ui/button";
  */
 export const ChatEmbed = forwardRef<ChatHandle, ChatEmbedProps>(
 	function ChatEmbed(props, ref) {
-		const { locale, messages } = props;
+		const { locale, messages, consent } = props;
+		useConsentProp(consent);
 		return (
 			<I18nProvider locale={locale} messages={messages}>
 				<ChatEmbedInner {...props} ref={ref} />
@@ -110,7 +112,6 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 			title,
 			headerActions,
 			hideHeader = false,
-			enableThreadHistory = false,
 			showToolCalls = true,
 			toolLabels,
 			linkTracking,
@@ -162,6 +163,8 @@ const ChatEmbedInner = forwardRef<ChatHandle, ChatEmbedProps>(
 		const isDark = preset === "dark" || (preset === "auto" && autoIsDark);
 
 		const engine = useChatEngine({ ...props, api });
+		// Off without consent, whatever the prop says.
+		const { enableThreadHistory } = engine;
 		const widgetEvents = useWidgetEvents();
 		const handleCallTool = useCallTool({
 			...props,

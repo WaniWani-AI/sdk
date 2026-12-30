@@ -1,3 +1,4 @@
+import { hasConsent, onConsentChange } from "@waniwani/core/shared/consent";
 import { bundleExecuted, secondSdkOnPage } from "../embed/boot-clock";
 import type { WidgetMode } from "../embed/widget-events";
 import { buildApiUrl } from "./api-url";
@@ -149,6 +150,13 @@ export function buildTimingPayload(
 let beacons: boolean | undefined;
 let pending: Array<() => void> = [];
 
+// A held beacon carries the visitor id that `denied` deletes.
+onConsentChange((consent) => {
+	if (consent === "denied") {
+		pending = [];
+	}
+});
+
 /** The channel opts in with custom metadata `chatTimingLogs: true`. On flushes the held beacons, off drops them. */
 export function setTimingMetadata(
 	metadata: Record<string, string> | null | undefined,
@@ -175,9 +183,16 @@ export function sendTiming(
 	if (typeof window === "undefined" || !api || !token || beacons === false) {
 		return;
 	}
+	if (!hasConsent()) {
+		return;
+	}
 	try {
 		const payload = buildTimingPayload(kind, target, tags, metrics);
 		const send = () => {
+			// A held beacon carries the visitor id, and consent can go while it waits.
+			if (!hasConsent()) {
+				return;
+			}
 			debugLog("timing", payload);
 			void fetch(buildApiUrl(api, "/timing"), {
 				method: "POST",

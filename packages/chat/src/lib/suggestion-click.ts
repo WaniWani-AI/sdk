@@ -1,3 +1,4 @@
+import { hasConsent } from "@waniwani/core/shared/consent";
 import type { WidgetMode } from "../embed/widget-events";
 import { eventsEndpoint } from "./page-view";
 import type { Suggestion, SuggestionOrigin } from "./resolve-suggestions";
@@ -39,12 +40,12 @@ interface PostSuggestionEventOptions {
 	properties: Record<string, unknown>;
 }
 
-/** Envelope and POST shared by both suggestion events. Fire-and-forget: resolves once the request is dispatched (or skipped) and never throws, so a tracking failure stays away from the host page. */
+/** Envelope and POST shared by both suggestion events. Sends nothing without consent. Fire-and-forget: resolves once the request is dispatched (or skipped) and never throws, so a tracking failure stays away from the host page. */
 async function postSuggestionEvent(
 	opts: PostSuggestionEventOptions,
 ): Promise<void> {
 	const { api, token, name, source, sessionId, properties } = opts;
-	if (typeof window === "undefined" || !api || !token) {
+	if (typeof window === "undefined" || !api || !token || !hasConsent()) {
 		return;
 	}
 

@@ -2,6 +2,7 @@
 // Chat Theme
 // ============================================================================
 
+import type { Consent } from "@waniwani/core/shared/consent";
 import type {
 	AvatarSlot,
 	ChatAppearance,
@@ -231,6 +232,15 @@ export interface ChatBaseProps {
 	 * always use the auto id.
 	 */
 	visitorId?: VisitorIdInput;
+	/**
+	 * The visitor's answer to your consent banner: `"granted"` (default),
+	 * `"pending"` or `"denied"`. Pass the live state, and `"pending"` until the
+	 * banner has answered: `undefined` means not set. It is applied on mount and
+	 * when its value changes. In `"pending"` and `"denied"` the chat works, uses
+	 * no browser storage and sends no page view or suggestion event. A value it
+	 * does not know counts as `"pending"`.
+	 */
+	consent?: Consent;
 	/** Additional headers to send with chat API requests */
 	headers?: Record<string, string>;
 	/**

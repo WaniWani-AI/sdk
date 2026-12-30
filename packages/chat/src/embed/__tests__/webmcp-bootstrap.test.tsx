@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { __resetConsent, setConsent } from "@waniwani/core/shared/consent";
+import { __resetPageVisitorId } from "@waniwani/core/shared/visitor-id";
 import { Window } from "happy-dom";
 
 const win = new Window({
@@ -46,6 +48,7 @@ const { act } = await import("react");
 const { startWebMcp } = await import("../webmcp-bootstrap");
 const { createWebMcpBridge } = await import("@waniwani/core/webmcp");
 const { saveCachedConfig } = await import("../remote-config");
+const { __resetAgentSession } = await import("../../lib/tab-session");
 type EmbedConfig = import("../config").EmbedConfig;
 type WebMcpHandle = import("../webmcp-bootstrap").WebMcpHandle;
 
@@ -235,6 +238,7 @@ function start(input: EmbedConfig): WebMcpHandle | null {
 beforeEach(() => {
 	win.sessionStorage.clear();
 	win.localStorage.clear();
+	__resetAgentSession();
 	Reflect.deleteProperty(document, "modelContext");
 	Reflect.deleteProperty(navigator, "modelContext");
 	consoleErrors = [];
@@ -635,5 +639,60 @@ describe("startWebMcp", () => {
 			expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
 			expect(hostElement()).toBeNull();
 		});
+	});
+});
+
+describe("consent", () => {
+	beforeEach(__resetPageVisitorId);
+	afterEach(__resetConsent);
+
+	const stored = (storage: "localStorage" | "sessionStorage", key: string) =>
+		JSON.parse(win[storage].getItem(key) ?? "null");
+
+	/** Publishes the tools and returns the ids each call sends. */
+	async function publish() {
+		const { registered } = installModelContext();
+		const seen = installServer([SEARCH_TOOL]);
+		start(config());
+		await waitFor(() => registered.length === 1);
+		return async () => {
+			await registered[0].execute({});
+			return seen.at(-1)?.body as { sessionId: string; visitorId: string };
+		};
+	}
+
+	test("granted stores both ids when the page loads", async () => {
+		const call = await publish();
+		const session = stored("sessionStorage", "waniwani-session");
+		const visitor = stored("localStorage", "waniwani-visitor-id");
+		expect(await call()).toMatchObject({
+			sessionId: session.agent,
+			visitorId: visitor.id,
+		});
+	});
+
+	test("a page that loads pending and is then granted goes on with the tab's stored ids", async () => {
+		win.sessionStorage.setItem(
+			"waniwani-session",
+			JSON.stringify({ agent: "page-1" }),
+		);
+		win.localStorage.setItem("waniwani-visitor-id", "returning");
+		setConsent("pending");
+		const call = await publish();
+		setConsent("granted");
+		expect(await call()).toMatchObject({
+			sessionId: "page-1",
+			visitorId: "returning",
+		});
+	});
+
+	test("denied keeps the flow's session and drops the stored visitor id", async () => {
+		const call = await publish();
+		const before = await call();
+		setConsent("denied");
+		const after = await call();
+		expect(after.sessionId).toBe(before.sessionId);
+		expect(after.visitorId).not.toBe(before.visitorId);
+		expect(win.localStorage.length + win.sessionStorage.length).toBe(0);
 	});
 });

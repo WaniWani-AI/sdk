@@ -9,6 +9,13 @@
 // First, and before anything else in the bundle: `boot-clock` reads the clock
 // and the page's pre-existing globals on the first line the IIFE runs.
 import "./boot-clock";
+import {
+	type Consent,
+	getConsent,
+	parseConsent,
+	setConsent,
+	setStartingConsent,
+} from "@waniwani/core/shared/consent";
 import type { TrackFn, TrackInput } from "@waniwani/core/tracking/@types";
 import type { UIMessage } from "ai";
 import React from "react";
@@ -114,6 +121,15 @@ declare global {
 				setVisitorId: (id: string) => string;
 				/** Read the visitor id the widget sends on each request. */
 				getVisitorId: () => string;
+				/**
+				 * Tell the chat what the visitor answered in your consent banner.
+				 * Returns the state in force; a value it does not know is ignored.
+				 * Safe to call before `init()`, and then it replaces `data-consent`
+				 * and `init({ consent })`.
+				 */
+				setConsent: (state: Consent) => Consent;
+				/** Read the consent state in force. */
+				getConsent: () => Consent;
 			};
 		};
 	}
@@ -648,6 +664,11 @@ function init(options?: Partial<EmbedConfig>): EmbedInstance {
 	const scriptConfig = parseConfigFromScript(scriptEl);
 	const config = resolveConfig(options, undefined, scriptConfig);
 
+	// First, so nothing below touches storage without consent.
+	if (config.consent !== undefined) {
+		setStartingConsent(parseConsent(config.consent));
+	}
+
 	// Seed a host-supplied visitor id before mount so the very first chat
 	// request and the host-page tracking client both pick it up. Accepts a
 	// literal or a sync/async resolver; an async one applies once it settles.
@@ -714,6 +735,12 @@ const uninitializedTrack = createNoopChatTrackClient(
 const liveTrack = (): TrackFn =>
 	currentInstance ? currentInstance.track : uninitializedTrack.track;
 
+// Ahead of `init()`, which can wait for the DOM: the page may call the helpers below first.
+const tagConsent = parseConfigFromScript(findScriptTag(OWN_SCRIPT)).consent;
+if (tagConsent) {
+	setStartingConsent(tagConsent);
+}
+
 window.WaniWani = window.WaniWani || {};
 window.WaniWani.chat = {
 	init,
@@ -756,6 +783,8 @@ window.WaniWani.chat = {
 	// ready, whether or not the chat has mounted.
 	setVisitorId: (id: string) => setVisitorId(id),
 	getVisitorId: () => getOrCreateVisitorId(),
+	setConsent,
+	getConsent,
 };
 
 // ---------------------------------------------------------------------------

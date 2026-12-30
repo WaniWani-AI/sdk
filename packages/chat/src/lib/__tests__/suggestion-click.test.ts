@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { __resetConsent, setConsent } from "@waniwani/core/shared/consent";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://shop.example.com/pricing" });
@@ -288,4 +289,24 @@ describe("fireSuggestionShown", () => {
 			restore();
 		}
 	});
+});
+
+describe("without consent", () => {
+	for (const consent of ["pending", "denied"] as const) {
+		test(`${consent} sends neither suggestion event`, async () => {
+			const { calls, restore } = mockFetch();
+			try {
+				setConsent(consent);
+				await fireSuggestionClick(BASE);
+				await fireSuggestionShown({
+					...BASE,
+					prompts: [{ id: "prompt_1", text: "What does Pro cost?" }],
+				});
+				expect(calls).toHaveLength(0);
+			} finally {
+				__resetConsent();
+				restore();
+			}
+		});
+	}
 });

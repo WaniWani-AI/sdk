@@ -11,6 +11,8 @@
  *   conversations are not moved. `deleteDatabase` never creates a database.
  */
 
+import { getConsent, onConsentChange } from "@waniwani/core/shared/consent";
+
 const LEGACY_LOCAL_KEYS = ["waniwani-memory-user-id"];
 const LEGACY_LOCAL_PREFIXES = ["waniwani:eve-conversation:"];
 const LEGACY_SESSION_KEYS = ["waniwani:webmcp:session"];
@@ -54,9 +56,15 @@ function storageOf(
 
 let done = false;
 
-/** Run the cleanup once per page load. Never throws. */
+onConsentChange(removeLegacyStorage);
+
+/**
+ * Run the cleanup once per page load, never while consent is `pending`. Each
+ * `denied` runs it again, because one of these keys holds an id. Never throws.
+ */
 export function removeLegacyStorage(): void {
-	if (done) {
+	const consent = getConsent();
+	if (consent === "pending" || (done && consent === "granted")) {
 		return;
 	}
 	done = true;

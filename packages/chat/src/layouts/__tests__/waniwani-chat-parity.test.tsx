@@ -111,6 +111,7 @@ const ALL_ATTRIBUTES: Record<string, string> = {
 	"data-api": API,
 	"data-channel-id": "chan_1",
 	"data-visitor-id": "visitor-1",
+	"data-consent": "granted",
 	"data-mcp-server-url": "https://brand.mock/mcp",
 	"data-webmcp": "false",
 	"data-agent-beacon": "true",
@@ -257,7 +258,7 @@ describe("options", () => {
 		const parsed = parseConfigFromScript(
 			script as unknown as HTMLScriptElement,
 		);
-		const { token, channelId, visitorId, ...rest } = parsed;
+		const { token, channelId, visitorId, consent, ...rest } = parsed;
 		// Type-checks: what the script parses is what `overrides` accepts.
 		const overrides: Overrides = rest;
 		const fromReact = resolveConfig({
@@ -265,6 +266,7 @@ describe("options", () => {
 			token,
 			channelId,
 			visitorId,
+			consent,
 		});
 		const fromScript = resolveConfig(undefined, undefined, parsed);
 		expect(fromReact).toEqual(fromScript);

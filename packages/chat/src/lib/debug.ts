@@ -3,11 +3,13 @@
 //
 // Enabled at runtime (no rebuild) via any of:
 //   - `window.WANIWANI_DEBUG = true`
-//   - `localStorage.setItem("WANIWANI_DEBUG", "1")`
+//   - `localStorage.setItem("WANIWANI_DEBUG", "1")`, read only with consent
 //
 // Off by default and a no-op in production, so leaving `debugLog(...)` calls in
 // the hot path costs nothing for normal visitors.
 // ============================================================================
+
+import { hasConsent } from "@waniwani/core/shared/consent";
 
 declare global {
 	interface Window {
@@ -24,7 +26,9 @@ export function isDebugEnabled(): boolean {
 		if (window.WANIWANI_DEBUG) {
 			return true;
 		}
-		return Boolean(window.localStorage?.getItem("WANIWANI_DEBUG"));
+		return (
+			hasConsent() && Boolean(window.localStorage?.getItem("WANIWANI_DEBUG"))
+		);
 	} catch {
 		// localStorage can throw (privacy mode, sandboxed iframe) — treat as off.
 		return false;
