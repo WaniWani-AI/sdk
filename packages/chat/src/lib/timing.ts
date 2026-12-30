@@ -1,3 +1,4 @@
+import { hasConsent } from "@waniwani/core/shared/consent";
 import { bundleExecuted, secondSdkOnPage } from "../embed/boot-clock";
 import type { WidgetMode } from "../embed/widget-events";
 import { buildApiUrl } from "./api-url";
@@ -175,9 +176,16 @@ export function sendTiming(
 	if (typeof window === "undefined" || !api || !token || beacons === false) {
 		return;
 	}
+	if (!hasConsent()) {
+		return;
+	}
 	try {
 		const payload = buildTimingPayload(kind, target, tags, metrics);
 		const send = () => {
+			// A held beacon carries the visitor id, and consent can go while it waits.
+			if (!hasConsent()) {
+				return;
+			}
 			debugLog("timing", payload);
 			void fetch(buildApiUrl(api, "/timing"), {
 				method: "POST",

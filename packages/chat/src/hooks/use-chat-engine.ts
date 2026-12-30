@@ -2,6 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import type { AttachedDocument } from "@waniwani/core/documents/types";
+import { onConsentChange } from "@waniwani/core/shared/consent";
 import type { ModelContextUpdate } from "@waniwani/core/shared/model-context";
 import { hasModelContext } from "@waniwani/core/shared/model-context";
 import type { ChatTransport, FileUIPart, UIMessage } from "ai";
@@ -33,7 +34,9 @@ import {
 	applyVisitorId,
 	collectVisitorContext,
 	getOrCreateVisitor,
+	getOrCreateVisitorId,
 } from "../lib/visitor-context";
+import { useConsent } from "./use-consent";
 import { usePageToolCalls } from "./use-page-tool-calls";
 
 const SESSION_HEADER_NAME = "x-session-id";
@@ -136,10 +139,13 @@ export function useChatEngine(props: ChatBaseProps) {
 		body,
 		onMessageSent,
 		onResponseReceived,
-		enableThreadHistory = false,
+		enableThreadHistory: wantsThreadHistory = false,
 		activeThreadId: controlledThreadId,
 		onThreadChange,
 	} = props;
+
+	// Saved conversations need browser storage, so they follow consent.
+	const enableThreadHistory = useConsent() === "granted" && wantsThreadHistory;
 
 	// Seed a host-supplied visitor id (e.g. the PostHog / Amplitude distinct id)
 	// so every request correlates to the id the host site already tracks. Read
@@ -719,6 +725,36 @@ export function useChatEngine(props: ChatBaseProps) {
 	// Mirrors the mount effect's load (epoch- and cancel-guarded). Runs once —
 	// the ref starts `true` when history was already on at mount (handled there).
 	const lateHydratedHistoryRef = useRef(enableThreadHistory);
+
+	// A consent change can swap the visitor id, and turns history on or off.
+	const wantsThreadHistoryRef = useRef(wantsThreadHistory);
+	wantsThreadHistoryRef.current = wantsThreadHistory;
+	useEffect(
+		() =>
+			onConsentChange((consent) => {
+				const context = visitorContextRef.current;
+				if (context) {
+					visitorContextRef.current = {
+						...context,
+						visitorId: getOrCreateVisitorId(),
+					};
+				}
+				lateHydratedHistoryRef.current = false;
+				if (consent !== "granted") {
+					// Drops a saved conversation that is still loading.
+					switchEpochRef.current += 1;
+					setThreads([]);
+				} else if (
+					wantsThreadHistoryRef.current &&
+					messagesRef.current.length > 0
+				) {
+					// Saves the conversation on screen without waiting for the next message.
+					ensureThreadId();
+				}
+			}),
+		[ensureThreadId],
+	);
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: react to the enableThreadHistory transition only
 	useEffect(() => {
 		if (!enableThreadHistory || lateHydratedHistoryRef.current) {
@@ -726,6 +762,7 @@ export function useChatEngine(props: ChatBaseProps) {
 		}
 		lateHydratedHistoryRef.current = true;
 		if (messagesRef.current.length > 0) {
+			setIsThreadHistoryReady(true);
 			return;
 		}
 		let cancelled = false;
@@ -1287,6 +1324,7 @@ export function useChatEngine(props: ChatBaseProps) {
 	const toolDefinitions = toolDefinitionsRef.current;
 
 	return {
+		enableThreadHistory,
 		messages,
 		status: displayedStatus,
 		text,

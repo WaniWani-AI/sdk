@@ -1,5 +1,10 @@
 // Chat Widget Module - Client-side React components
 
+export {
+	type Consent,
+	getConsent,
+	setConsent,
+} from "@waniwani/core/shared/consent";
 export type {
 	AvatarIntro,
 	AvatarSlot,

@@ -5,6 +5,11 @@
 // `maxSteps` are inference-time concerns and stay server-side.
 // ============================================================================
 
+import {
+	hasConsent,
+	onConsentChange,
+	whenGranted,
+} from "@waniwani/core/shared/consent";
 import { useEffect, useMemo, useState } from "react";
 import type { DocumentUploadConfig } from "../@types";
 import { buildApiUrl } from "../lib/api-url";
@@ -25,10 +30,22 @@ import type { VisibilityRules } from "./visibility";
 // background revalidation updating fields silently if anything changed.
 // Session scope auto-expires per tab and is origin-isolated, so we don't
 // need an explicit TTL. One key holds every config of the tab, mapped by
-// `api|token|channelId`.
+// `api|token|channelId`. Without consent the page's own copy stands in, since
+// `track()` reads the channel and source from here.
 // ---------------------------------------------------------------------------
 
 const CACHE_KEY = "waniwani-config";
+
+/** The configs this page load fetched. */
+const pageCache: Record<string, unknown> = {};
+
+onConsentChange((consent) => {
+	if (consent === "denied") {
+		window.sessionStorage.removeItem(CACHE_KEY);
+	} else if (consent === "granted" && Object.keys(pageCache).length > 0) {
+		writeCache(pageCache);
+	}
+});
 
 function cacheEntry(
 	api: string,
@@ -39,12 +56,29 @@ function cacheEntry(
 }
 
 function readCache(): Record<string, unknown> {
+	if (!hasConsent()) {
+		return pageCache;
+	}
 	const parsed: unknown = JSON.parse(
 		window.sessionStorage.getItem(CACHE_KEY) ?? "null",
 	);
 	return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
 		? (parsed as Record<string, unknown>)
 		: {};
+}
+
+/** Adds the entries to the stored ones. Throws when storage is blocked. */
+function writeCache(entries: Record<string, unknown>): void {
+	let all: Record<string, unknown>;
+	try {
+		all = readCache();
+	} catch {
+		all = {};
+	}
+	window.sessionStorage.setItem(
+		CACHE_KEY,
+		JSON.stringify({ ...all, ...entries }),
+	);
 }
 
 export function loadCachedConfig(
@@ -74,15 +108,13 @@ export function saveCachedConfig(
 	if (typeof window === "undefined") {
 		return;
 	}
+	const entry = cacheEntry(api, token, channelId);
+	pageCache[entry] = config;
+	if (!hasConsent()) {
+		return;
+	}
 	try {
-		let all: Record<string, unknown>;
-		try {
-			all = readCache();
-		} catch {
-			all = {};
-		}
-		all[cacheEntry(api, token, channelId)] = config;
-		window.sessionStorage.setItem(CACHE_KEY, JSON.stringify(all));
+		writeCache({ [entry]: config });
 	} catch {
 		// sessionStorage can be disabled (private mode, quota) — silently skip.
 	}
@@ -418,21 +450,25 @@ export function useRemoteEmbedConfig(
 		// the server-resolved channel id (ingest drops events with no resolvable
 		// channel). Host-supplied channelId wins over the remote one, matching
 		// the `resolveConfig` merge order. Guarded once per page inside
-		// `firePageView`; skippable per surface via `disablePageView`.
+		// `firePageView`; skippable per surface via `disablePageView`. Held
+		// while consent is pending, for as long as this surface is mounted.
+		const heldPageViews: Array<() => void> = [];
 		const pageView = (remote: Partial<EmbedConfig>) => {
 			if (initialConfig.disablePageView) {
 				return;
 			}
-			void firePageView({
-				api,
-				token,
-				channelId: channelId ?? remote.channelId,
-				// `WidgetMode` names the surfaces that can be on screen, and
-				// `mode: "off"` mounts none — this hook only runs inside a mounted
-				// chat, so the branch is unreachable and reports no surface.
-				mode: initialConfig.mode === "off" ? undefined : initialConfig.mode,
-				source: remote.source,
-			});
+			const send = () =>
+				void firePageView({
+					api,
+					token,
+					channelId: channelId ?? remote.channelId,
+					// `WidgetMode` names the surfaces that can be on screen, and
+					// `mode: "off"` mounts none — this hook only runs inside a mounted
+					// chat, so the branch is unreachable and reports no surface.
+					mode: initialConfig.mode === "off" ? undefined : initialConfig.mode,
+					source: remote.source,
+				});
+			heldPageViews.push(whenGranted(send));
 		};
 		const cached = loadCachedConfig(api, token, channelId);
 		if (cached) {
@@ -473,6 +509,9 @@ export function useRemoteEmbedConfig(
 		return () => {
 			controller.abort();
 			clearTimeout(safety);
+			for (const cancel of heldPageViews) {
+				cancel();
+			}
 		};
 	}, [initialConfig.api, initialConfig.token, initialConfig.channelId]);
 

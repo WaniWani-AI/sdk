@@ -1,3 +1,4 @@
+import { hasConsent } from "@waniwani/core/shared/consent";
 import type { WidgetMode } from "../embed/widget-events";
 import { platformEndpoint } from "./api-url";
 import { debugLog } from "./debug";
@@ -28,10 +29,10 @@ export function eventsEndpoint(api: string): string | null {
 	return platformEndpoint(api, EVENTS_PATH);
 }
 
-/** Fire-and-forget: resolves once the request is dispatched (or skipped) and never throws, so a tracking failure stays away from the host page. */
+/** Fire-and-forget: resolves once the request is dispatched (or skipped) and never throws, so a tracking failure stays away from the host page. Sends nothing without consent; wrap the call in `whenGranted` to hold it. */
 export async function firePageView(opts: FirePageViewOptions): Promise<void> {
 	const { api, token, channelId, mode, source } = opts;
-	if (typeof window === "undefined" || !api || !token) {
+	if (typeof window === "undefined" || !api || !token || !hasConsent()) {
 		return;
 	}
 
@@ -56,6 +57,10 @@ export async function firePageView(opts: FirePageViewOptions): Promise<void> {
 
 	try {
 		const ctx = await collectVisitorContext();
+		if (!hasConsent()) {
+			fired.delete(key);
+			return;
+		}
 		const now = new Date().toISOString();
 
 		// The anonymous device id is the whole identity: a landing mints no session, which keeps "landed" and "started a conversation" separate in the funnel.

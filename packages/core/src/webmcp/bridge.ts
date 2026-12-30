@@ -163,15 +163,7 @@ function pageContext(): WebMcpPageContext {
 export async function createWebMcpBridge(
 	options: WebMcpBridgeOptions,
 ): Promise<WebMcpBridge | null> {
-	const {
-		endpoint,
-		listEndpoint,
-		headers,
-		sessionId,
-		visitorId,
-		channelId,
-		onWidget,
-	} = options;
+	const { endpoint, listEndpoint, headers, channelId, onWidget } = options;
 	const log = options.logger ?? console;
 
 	const mc = readModelContext();
@@ -198,10 +190,16 @@ export async function createWebMcpBridge(
 	 * Identity and place, attached to every request rather than left to each
 	 * call site. Read per call, because a single-page app navigates without
 	 * re-registering and `page` would otherwise name whichever URL happened to
-	 * be open when the tools were published.
+	 * be open when the tools were published. The ids are read off `options` for
+	 * the same reason: the chat passes getters, since consent can change both.
 	 */
 	function identity() {
-		return { sessionId, visitorId, channelId, page: pageContext() };
+		return {
+			sessionId: options.sessionId,
+			visitorId: options.visitorId,
+			channelId,
+			page: pageContext(),
+		};
 	}
 
 	async function post<T>(

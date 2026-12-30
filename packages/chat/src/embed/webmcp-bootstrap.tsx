@@ -1,5 +1,6 @@
 "use client";
 
+import { hasConsent, onConsentChange } from "@waniwani/core/shared/consent";
 import { getOrCreateVisitorId } from "@waniwani/core/shared/visitor-id";
 import {
 	createWebMcpBridge,
@@ -11,7 +12,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { I18nProvider } from "../i18n";
 import { debugLog } from "../lib/debug";
-import { readTabSession, writeTabSession } from "../lib/tab-session";
+import { agentSessionId } from "../lib/tab-session";
 import type { EmbedConfig } from "./config";
 import { injectEmbedCss } from "./embed-css";
 import { loadCachedConfig } from "./remote-config";
@@ -34,28 +35,6 @@ import { WebMcpOverlay } from "./webmcp-overlay";
  * every visit but the ones this exists for. The check is synchronous and first,
  * so an ordinary visitor pays one property read.
  */
-
-/**
- * Keys the flow engine's state. Tab-scoped on purpose: a value that outlives
- * the tab resumes a flow abandoned days ago in the middle of the question it
- * was abandoned on, and one that changes between calls restarts every flow.
- * Visitor identity is separate and persistent, and both are sent.
- */
-function tabSessionId(): string {
-	try {
-		const session = readTabSession();
-		if (session.agent) {
-			return session.agent;
-		}
-		const minted = crypto.randomUUID();
-		writeTabSession({ ...session, agent: minted });
-		return minted;
-	} catch {
-		// Private mode, or a browser refusing storage. A per-load id still keys a
-		// flow correctly for the length of that load, which is the common case.
-		return `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-	}
-}
 
 /**
  * The endpoints, plus the channel's switch and id, read from the session cache.
@@ -217,13 +196,26 @@ export function startWebMcp(
 	const relay = createWidgetRelay();
 	let bridge: WebMcpBridge | null = null;
 	let destroyed = false;
+	let visitorId = getOrCreateVisitorId();
+	const stopConsent = onConsentChange(() => {
+		visitorId = getOrCreateVisitorId();
+	});
+	// Stored on load. Without consent it waits for the first call, so a grant
+	// that comes first picks up the session this tab already has.
+	if (hasConsent()) {
+		agentSessionId();
+	}
 	void createWebMcpBridge({
 		endpoint: resolved.toolsEndpoint,
 		listEndpoint: resolved.listEndpoint,
 		headers: resolved.headers,
 		channelId: resolved.channelId,
-		sessionId: tabSessionId(),
-		visitorId: getOrCreateVisitorId(),
+		get sessionId() {
+			return agentSessionId();
+		},
+		get visitorId() {
+			return visitorId;
+		},
 		onWidget: relay.emit,
 	})
 		.then((created) => {
@@ -264,6 +256,7 @@ export function startWebMcp(
 		getTools: () => (bridge?.tools ?? []).map((tool) => tool.name),
 		destroy: () => {
 			destroyed = true;
+			stopConsent();
 			bridge?.dispose();
 			root.unmount();
 			host.remove();

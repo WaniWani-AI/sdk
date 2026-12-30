@@ -2,6 +2,7 @@
 // Embed Config — types and resolution
 // ============================================================================
 
+import { type Consent, parseConsent } from "@waniwani/core/shared/consent";
 import type { ChatTheme, DocumentUploadConfig } from "../@types";
 import type { Locale, LocaleMessageOverrides, MessageOverrides } from "../i18n";
 import { DEFAULT_API_URL } from "../lib/api-url";
@@ -232,6 +233,16 @@ export interface EmbedConfig {
 	 * an id that resolves later still, call `WaniWani.chat.setVisitorId(id)`.
 	 */
 	visitorId?: VisitorIdInput;
+	/**
+	 * The visitor's answer to your consent banner when the chat starts.
+	 * `"granted"` is the default. In `"pending"` and `"denied"` the chat works,
+	 * uses no browser storage and sends no page view or suggestion event;
+	 * `"pending"` sends the page view once consent is granted, and `"denied"`
+	 * deletes what the chat stored. Report later changes with
+	 * `WaniWani.chat.setConsent()`. Surfaced as `data-consent`, where a value
+	 * the chat does not know counts as `"pending"`.
+	 */
+	consent?: Consent;
 	/** Override MCP server URL (optional — resolved from environment by default). */
 	mcpServerUrl?: string;
 	/**
@@ -678,6 +689,11 @@ export function parseConfigFromScript(
 	const visitorId = str("data-visitor-id");
 	if (visitorId) {
 		config.visitorId = visitorId;
+	}
+
+	const consent = str("data-consent");
+	if (consent !== undefined) {
+		config.consent = parseConsent(consent.trim().toLowerCase());
 	}
 
 	const title = str("data-title");

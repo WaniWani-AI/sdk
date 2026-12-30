@@ -1,6 +1,8 @@
+import { hasConsent, onConsentChange } from "@waniwani/core/shared/consent";
 import { STORAGE_MAX_AGE_MS } from "@waniwani/core/shared/visitor-id";
 import type { UIMessage } from "ai";
 import {
+	DB_NAME,
 	openThreadDb,
 	THREADS_BY_USER_INDEX,
 	THREADS_STORE,
@@ -35,10 +37,17 @@ function isStoredThread(value: unknown): value is StoredThread {
 	);
 }
 
+// Queued behind any open connection, so a save in progress cannot bring it back.
+onConsentChange((consent) => {
+	if (consent === "denied" && typeof indexedDB !== "undefined") {
+		indexedDB.deleteDatabase(DB_NAME);
+	}
+});
+
 async function withDb<T>(
 	fn: (db: IDBDatabase) => Promise<T>,
 ): Promise<T | null> {
-	if (typeof indexedDB === "undefined") {
+	if (!hasConsent() || typeof indexedDB === "undefined") {
 		return null;
 	}
 	let db: IDBDatabase | null = null;

@@ -11,6 +11,8 @@
  * as a key for conversational state. See {@link getOrCreateVisitorId}.
  */
 
+import { hasConsent, onConsentChange } from "./consent";
+
 const VISITOR_ID_KEY = "waniwani-visitor-id";
 
 /**
@@ -82,6 +84,33 @@ function writeStored(id: string, now: number, source: VisitorIdSource): void {
 	localStorage.setItem(VISITOR_ID_KEY, JSON.stringify(value));
 }
 
+/** The id in use while consent is not granted. Never stored, so a reload starts a new one. */
+let unsaved: { id: string; source: VisitorIdSource } | null = null;
+
+onConsentChange((consent, previous) => {
+	if (consent === "granted") {
+		saveUnsaved();
+	} else if (consent === "denied") {
+		if (previous !== "denied") {
+			unsaved = null;
+		}
+		localStorage.removeItem(VISITOR_ID_KEY);
+	}
+});
+
+/** On grant: an id the page set wins, then one an earlier visit stored, then the one in memory. */
+function saveUnsaved(): void {
+	const visitor = unsaved;
+	unsaved = null;
+	if (!visitor) {
+		return;
+	}
+	const now = Date.now();
+	if (visitor.source === "customer" || !readStored(now)) {
+		writeStored(visitor.id, now, visitor.source);
+	}
+}
+
 /**
  * A random opaque id, generated synchronously. Prefers `crypto.randomUUID`
  * and falls back to a `crypto.getRandomValues` UUIDv4 when it is missing
@@ -119,6 +148,9 @@ function randomId(): string {
  * races an in-flight promise and never fails on a non-secure context — callers
  * can rely on a visitor id being present on the very first event or request.
  *
+ * Until consent is granted (see `shared/consent.ts`) the id lives in memory and
+ * storage is neither read nor written.
+ *
  * Not a session id, and not usable as one. This value is stable across days, so
  * keying conversational state on it resumes a flow abandoned last week in the
  * middle of the question it was abandoned on. Pair it with a tab-scoped session
@@ -142,6 +174,11 @@ export function getOrCreateVisitorId(): string {
  * the source of the other.
  */
 export function getOrCreateVisitor(): { id: string; source: VisitorIdSource } {
+	if (!hasConsent()) {
+		unsaved ??= { id: randomId(), source: "generated" };
+		return unsaved;
+	}
+
 	const now = Date.now();
 	try {
 		const stored = readStored(now);
@@ -187,6 +224,11 @@ export function setVisitorId(id: string): string {
 	const trimmed = typeof id === "string" ? id.trim() : "";
 	if (!trimmed) {
 		return getOrCreateVisitorId();
+	}
+
+	if (!hasConsent()) {
+		unsaved = { id: trimmed, source: "customer" };
+		return trimmed;
 	}
 
 	try {

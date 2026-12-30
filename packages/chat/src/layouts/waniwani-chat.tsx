@@ -1,5 +1,6 @@
 "use client";
 
+import type { Consent } from "@waniwani/core/shared/consent";
 import type { FrontendTrackingClient } from "@waniwani/core/tracking/frontend";
 import {
 	forwardRef,
@@ -32,6 +33,7 @@ import { FloatingChat, type FloatingChatHandle } from "../embed/floating-chat";
 import { InlineChat, type InlineChatHandle } from "../embed/inline-chat";
 import { createEmbedTrackClient, startEmbedServices } from "../embed/services";
 import type { WidgetEvent } from "../embed/widget-events";
+import { useConsentProp } from "../hooks/use-consent";
 import { createNoopChatTrackClient } from "../lib/chat-track";
 import {
 	applyVisitorId,
@@ -46,7 +48,12 @@ const useIsomorphicLayoutEffect =
 	typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Top-level props of `WaniwaniChat` that are also `init()` options. */
-type TopLevelOptions = "token" | "channelId" | "visitorId" | "onEvent";
+type TopLevelOptions =
+	| "token"
+	| "channelId"
+	| "visitorId"
+	| "consent"
+	| "onEvent";
 
 /**
  * Per-page options for `WaniwaniChat`: every option `WaniWani.chat.init()`
@@ -121,6 +128,15 @@ export interface WaniwaniChatProps {
 	 * `data-visitor-id`.
 	 */
 	visitorId?: VisitorIdInput;
+	/**
+	 * The visitor's answer to your consent banner: `"granted"` (default),
+	 * `"pending"` or `"denied"`. Pass the live state, and `"pending"` until the
+	 * banner has answered: `undefined` means not set. It is applied on mount and
+	 * when its value changes. In `"pending"` and `"denied"` the chat works, uses
+	 * no browser storage and sends no page view or suggestion event. A value it
+	 * does not know counts as `"pending"`. `data-consent`.
+	 */
+	consent?: Consent;
 	/**
 	 * Class names for the element `WaniwaniChat` renders in place: the chat
 	 * root inline, the composer's wrapper in `composer` mode. Unused in
@@ -219,8 +235,17 @@ function inlineSurface(handle: InlineChatHandle | null): SurfaceHandle | null {
 
 export const WaniwaniChat = forwardRef<ChatHandle, WaniwaniChatProps>(
 	function WaniwaniChat(props, ref) {
-		const { token, channelId, className, visitorId, overrides, onEvent } =
-			props;
+		const {
+			token,
+			channelId,
+			className,
+			visitorId,
+			consent,
+			overrides,
+			onEvent,
+		} = props;
+
+		useConsentProp(consent);
 
 		// `init()` seeds the visitor id once; here it follows the prop. A late
 		// async result is dropped after unmount or a change.
