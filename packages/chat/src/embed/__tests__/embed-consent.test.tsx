@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { __resetConsent } from "@waniwani/core/shared/consent";
+import { __resetPageVisitorId } from "@waniwani/core/shared/visitor-id";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { Window } from "happy-dom";
 
@@ -171,6 +172,7 @@ afterEach(async () => {
 		}
 	});
 	document.body.innerHTML = "";
+	__resetPageVisitorId();
 	__resetConsent();
 	localStorage.clear();
 	sessionStorage.clear();

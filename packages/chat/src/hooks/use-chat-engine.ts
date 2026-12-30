@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import type { AttachedDocument } from "@waniwani/core/documents/types";
-import { onConsentChange } from "@waniwani/core/shared/consent";
+import { hasConsent, onConsentChange } from "@waniwani/core/shared/consent";
 import type { ModelContextUpdate } from "@waniwani/core/shared/model-context";
 import { hasModelContext } from "@waniwani/core/shared/model-context";
 import type { ChatTransport, FileUIPart, UIMessage } from "ai";
@@ -1002,6 +1002,14 @@ export function useChatEngine(props: ChatBaseProps) {
 		setMessages([]);
 		discardAllQueued();
 		clearSessionId();
+		if (!hasConsent()) {
+			// Without consent `reset` stands in for `startNewThread`: a later grant
+			// must not save the new conversation over the one that was open.
+			activeThreadIdRef.current = undefined;
+			setActiveThreadIdState(undefined);
+			threadCreatedAtRef.current = undefined;
+			threadTitleRef.current = undefined;
+		}
 		setText("");
 		toolDefinitionsRef.current = {};
 		setToolDefinitionsRevision((r) => r + 1);

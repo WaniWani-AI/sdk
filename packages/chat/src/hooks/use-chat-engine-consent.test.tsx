@@ -212,6 +212,27 @@ describe("useChatEngine: saved conversations follow consent", () => {
 		expect(await indexedDB.databases()).toEqual([]);
 	});
 
+	for (const state of ["pending", "denied"] as const) {
+		test(`a conversation started after a reset while ${state} is saved as a new one`, async () => {
+			await mount();
+			await answer(state);
+			act(() => engine().reset());
+			await send("new question");
+			await answer("granted");
+			await settle(350);
+
+			const saved = await listThreads(getOrCreateVisitorId());
+			const added = saved.filter((t) => t.threadId !== "earlier");
+			expect(added.map((t) => t.title)).toEqual(["new question"]);
+			// `denied` deleted the earlier one; `pending` must leave it as it was.
+			expect(
+				saved
+					.filter((t) => t.threadId === "earlier")
+					.map((t) => t.messages.map((m) => m.id)),
+			).toEqual(state === "pending" ? [["m1"]] : []);
+		});
+	}
+
 	test("consent given again saves the conversation on screen under the new id", async () => {
 		await mount();
 		await answer("denied");

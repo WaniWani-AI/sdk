@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { __resetConsent, setConsent } from "@waniwani/core/shared/consent";
+import { __resetPageVisitorId } from "@waniwani/core/shared/visitor-id";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { Window } from "happy-dom";
 
@@ -67,6 +68,7 @@ const thread = (visitorId: string) => ({
 });
 
 beforeEach(() => {
+	__resetPageVisitorId();
 	__resetConsent();
 	local.clear();
 	session.clear();
@@ -135,6 +137,19 @@ describe("on grant", () => {
 		expect(storedId()).toBe("from-analytics");
 		expect(getOrCreateVisitor().source).toBe("customer");
 	});
+
+	for (const state of ["pending", "granted"] as const) {
+		test(`an id the page set while ${state} comes back when consent follows a refusal`, () => {
+			setConsent(state);
+			setVisitorId("from-analytics");
+			setConsent("denied");
+			expect(getOrCreateVisitorId()).not.toBe("from-analytics");
+			expect(local.length).toBe(0);
+			setConsent("granted");
+			expect(storedId()).toBe("from-analytics");
+			expect(getOrCreateVisitor().source).toBe("customer");
+		});
+	}
 
 	test("an earlier stored id wins over the one in memory, and keeps its date", () => {
 		const createdAt = Date.now() - 1000;
@@ -220,6 +235,26 @@ describe("on denied", () => {
 		expect(setConsent("denied")).toBe("denied");
 		expect(setConsent("granted")).toBe("granted");
 	});
+});
+
+test("a held timing report does not send a deleted id after a new grant", () => {
+	const realFetch = globalThis.fetch;
+	const sent: string[] = [];
+	globalThis.fetch = (async (url: string) => {
+		sent.push(url);
+		return new Response(null);
+	}) as unknown as typeof fetch;
+	try {
+		__resetBootTiming();
+		sendTiming("boot", { api: API, token: "wwp" }, {}, {});
+		setConsent("denied");
+		setConsent("granted");
+		setTimingMetadata({ chatTimingLogs: "true" });
+		expect(sent).toEqual([]);
+	} finally {
+		globalThis.fetch = realFetch;
+		__resetBootTiming();
+	}
 });
 
 test("a timing report held for the config is dropped when consent goes meanwhile", () => {

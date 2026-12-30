@@ -84,6 +84,9 @@ function writeStored(id: string, now: number, source: VisitorIdSource): void {
 	localStorage.setItem(VISITOR_ID_KEY, JSON.stringify(value));
 }
 
+/** The last id the page set. Outlives a refusal, so a later grant on the same page uses it again. */
+let pageSetId: string | null = null;
+
 /** The id in use while consent is not granted. Never stored, so a reload starts a new one. */
 let unsaved: { id: string; source: VisitorIdSource } | null = null;
 
@@ -98,15 +101,19 @@ onConsentChange((consent, previous) => {
 	}
 });
 
+/** Test-only: forget the id the page set. */
+export function __resetPageVisitorId(): void {
+	pageSetId = null;
+}
+
 /** On grant: an id the page set wins, then one an earlier visit stored, then the one in memory. */
 function saveUnsaved(): void {
 	const visitor = unsaved;
 	unsaved = null;
-	if (!visitor) {
-		return;
-	}
 	const now = Date.now();
-	if (visitor.source === "customer" || !readStored(now)) {
+	if (pageSetId) {
+		writeStored(pageSetId, now, "customer");
+	} else if (visitor && !readStored(now)) {
 		writeStored(visitor.id, now, visitor.source);
 	}
 }
@@ -226,6 +233,7 @@ export function setVisitorId(id: string): string {
 		return getOrCreateVisitorId();
 	}
 
+	pageSetId = trimmed;
 	if (!hasConsent()) {
 		unsaved = { id: trimmed, source: "customer" };
 		return trimmed;

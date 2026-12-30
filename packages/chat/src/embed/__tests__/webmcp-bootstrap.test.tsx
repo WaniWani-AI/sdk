@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { __resetConsent, setConsent } from "@waniwani/core/shared/consent";
+import { __resetPageVisitorId } from "@waniwani/core/shared/visitor-id";
 import { Window } from "happy-dom";
 
 const win = new Window({
@@ -642,6 +643,7 @@ describe("startWebMcp", () => {
 });
 
 describe("consent", () => {
+	beforeEach(__resetPageVisitorId);
 	afterEach(__resetConsent);
 
 	const stored = (storage: "localStorage" | "sessionStorage", key: string) =>
